@@ -433,7 +433,7 @@ th{font-family:'Libre Baskerville','IM Fell English SC',Cinzel,serif;font-size:1
 /* ===== v8: premium waiting pages, points glass, seal Test button ===== */
 .quill-scene{width:min(96%,480px);margin:18px auto 0;filter:drop-shadow(0 18px 28px rgba(0,0,0,.7)) drop-shadow(0 0 40px rgba(255,190,100,.16))}
 .quill-scene svg{transition:opacity .4s}
-.quill-scene .hand{font-family:'Great Vibes','Almendra',cursive;font-size:27px;fill:#24140a;opacity:.92}
+.quill-scene .hand{font-family:'Great Vibes','Almendra',cursive;font-size:32px;fill:#1c0f05;stroke:#1c0f05;stroke-width:.35px}
 .quill-scene .hand.sign{font-size:23px;fill:#4a2a12}
 .quill-scene .quill{filter:drop-shadow(2px 5px 3px rgba(40,20,5,.35))}
 .wait-title{display:flex;align-items:center;justify-content:center;gap:12px;margin:22px 0 4px;font-family:'Almendra',serif;font-weight:700;font-size:25px;letter-spacing:.4px;
