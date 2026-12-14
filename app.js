@@ -286,28 +286,71 @@ ${wrong.map(w => `- ${w.q} (to‘g‘ri javob: ${w.right})`).join('\n') || '- yo
 O‘zbek tilida (lotin) 2-3 qisqa jumla yoz: kitobni qanchalik tushungani haqida iliq baho va kitobning qaysi qism yoki mavzularini qayta o‘qishi kerakligini aniq ayt. Faqat ishonchli biladigan bo‘lim yoki mavzularni nomla. Hammasi to‘g‘ri bo‘lsa — maqtab, keyingi o‘qish uchun bitta o‘xshash kitob tavsiya qil. Faqat matnni yoz.`;
 
 class AIError extends Error {}
+/* Free-tier quotas differ per model and per key. We ask Google which Flash models this key can use,
+   and when one answers 429 (quota) we quietly move to the next one. The model that worked is remembered. */
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+let MODELS = null;
+async function modelList(key) {
+  if (MODELS) return MODELS;
+  const pref = [store.get('ks_model', ''), GEMINI_MODEL].filter(Boolean);
+  let found = [];
+  try {
+    const r = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
+    if (r.ok) {
+      const d = await r.json();
+      found = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => m.name.replace('models/', ''))
+        .filter(n => /^gemini-[\d.]+-flash(-lite)?(-latest)?$/.test(n) || /^gemini-flash(-lite)?-latest$/.test(n))
+        .sort((x, y) => {
+          const v = n => parseFloat((n.match(/gemini-([\d.]+)/) || [0, 0])[1]) || 0;
+          const lite = n => n.includes('lite') ? 1 : 0;
+          return lite(x) - lite(y) || v(y) - v(x);
+        });
+    }
+  } catch (e) {}
+  MODELS = [...new Set([...pref, ...found, 'gemini-flash-latest', 'gemini-flash-lite-latest'])];
+  return MODELS;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function ask(prompt, maxTokens, creative) {
   const key = getKey();
   if (!key) throw new AIError('NO_KEY');
-  let res;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      res = await fetch(GEMINI_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: 'low' }, ...(creative ? { temperature: 1.0, topP: 0.97, seed: Math.floor(Math.random() * 1e9) } : {}) } }),
-      });
-    } catch (e) { throw new AIError('Internetga ulanib bo‘lmadi. Aloqani tekshiring.'); }
-    if (![429, 500, 502, 503, 504].includes(res.status)) break;
-    await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+  const models = await modelList(key);
+  let lastStatus = 0, lastMsg = '';
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const v3 = /gemini-(3|[4-9])/.test(model);
+      const cfg = { maxOutputTokens: maxTokens, ...(v3 ? { thinkingConfig: { thinkingLevel: 'low' } } : { thinkingConfig: { thinkingBudget: 0 } }),
+        ...(creative ? { temperature: 1.0, topP: 0.97, seed: Math.floor(Math.random() * 1e9) } : {}) };
+      let res;
+      try {
+        res = await fetch(`${API}/models/${model}:generateContent`, { method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg }) });
+      } catch (e) { throw new AIError('Internetga ulanib bo‘lmadi. Aloqani tekshiring.'); }
+      if (res.ok) {
+        store.set('ks_model', model);
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        return parts.filter(p => !p.thought).map(p => p.text || '').join('');
+      }
+      lastStatus = res.status;
+      let body = {}; try { body = await res.json(); } catch (e) {}
+      lastMsg = body?.error?.message || '';
+      if (res.status === 401 || res.status === 403 || /API key not valid|API_KEY_INVALID/i.test(lastMsg)) throw new AIError('BAD_KEY');
+      if (res.status === 429) {
+        // "limit: 0" or a daily quota → this model is closed for this key, try the next one now
+        const retry = (body?.error?.details || []).find(d => d.retryDelay)?.retryDelay;
+        const secs = retry ? parseFloat(retry) : 0;
+        if (attempt === 0 && secs && secs <= 12 && !/limit: 0|PerDay/i.test(lastMsg)) { await sleep(secs * 1000 + 300); continue; }
+        break;
+      }
+      if (res.status === 404 || res.status === 400) break;          // model unknown / option unsupported → next model
+      await sleep(1500 * (attempt + 1));                              // 500/503: busy, try again once
+    }
   }
-  if (res.status === 400 || res.status === 401 || res.status === 403) throw new AIError('BAD_KEY');
-  if (res.status === 429) throw new AIError('Bepul limit vaqtincha tugadi. Bir daqiqadan keyin urinib ko‘ring.');
-  if (!res.ok) throw new AIError('Google AI hozir band. Birozdan keyin qayta urinib ko‘ring.');
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  return parts.filter(p => !p.thought).map(p => p.text || '').join('');
+  if (lastStatus === 429) throw new AIError('LIMIT');
+  throw new AIError('Google AI hozir band. Birozdan keyin qayta urinib ko‘ring.');
 }
 
 async function makeQuestions(book, level, count) {
@@ -333,15 +376,59 @@ async function makeQuestions(book, level, count) {
   return out.slice(0, count);
 }
 
+const HOURGLASS = `<svg class="hg" viewBox="0 0 120 160" aria-hidden="true">${ART_DEFS}
+  <defs><linearGradient id="hgG" x1="0" x2="1"><stop offset="0" stop-color="#7a5522"/><stop offset=".5" stop-color="#f3d98e"/><stop offset="1" stop-color="#7a5522"/></linearGradient>
+    <clipPath id="hgTop"><path d="M30 26h60c0 26-22 34-28 52h-4C52 60 30 52 30 26z"/></clipPath>
+    <clipPath id="hgBot"><path d="M58 82h4c6 18 28 26 28 52H30c0-26 22-34 28-52z"/></clipPath></defs>
+  <circle cx="60" cy="80" r="58" fill="url(#aGlow)" opacity=".5" class="flick"/>
+  <path d="M30 26h60c0 26-22 34-28 52v4c6 18 28 26 28 52H30c0-26 22-34 28-52v-4C52 60 30 52 30 26z" fill="rgba(255,250,235,.18)" stroke="#e9d6a6" stroke-width="1.5"/>
+  <g clip-path="url(#hgTop)"><rect class="sandTop" x="20" y="40" width="80" height="60" fill="#e7b75a"/></g>
+  <g clip-path="url(#hgBot)"><rect class="sandBot" x="20" y="120" width="80" height="60" fill="#e7b75a"/></g>
+  <line class="stream" x1="60" y1="78" x2="60" y2="132" stroke="#f3c96c" stroke-width="2" stroke-dasharray="3 4"/>
+  <rect x="18" y="14" width="84" height="12" rx="3" fill="url(#hgG)"/><rect x="18" y="134" width="84" height="12" rx="3" fill="url(#hgG)"/>
+  <rect x="22" y="26" width="5" height="108" fill="url(#hgG)"/><rect x="93" y="26" width="5" height="108" fill="url(#hgG)"/>
+  ${TWINKLE(10, 40, 0)}${TWINKLE(110, 60, 1.2)}${TWINKLE(14, 120, 2.1)}
+</svg>`;
+const INKBLOT = `<svg class="hg" viewBox="0 0 120 160" aria-hidden="true">${ART_DEFS}
+  <circle cx="60" cy="86" r="56" fill="url(#aGlow)" opacity=".35" class="flick"/>
+  <path d="M30 120c-8-10 2-20 12-16 0-14 18-20 26-8 10-8 26 0 20 14 12 2 12 18 0 20-4 10-20 10-26 4-8 8-26 4-24-6-10 2-14-2-8-8z" fill="#2b1a0b"/>
+  <circle cx="98" cy="102" r="4" fill="#2b1a0b"/><circle cx="24" cy="100" r="3" fill="#2b1a0b"/><circle cx="88" cy="140" r="2.5" fill="#2b1a0b"/>
+  <g transform="rotate(-35 60 60)"><path d="M58 104 L62 78 C48 56 54 26 78 14 C76 36 76 60 66 80 Z" fill="#f3ead6" stroke="#9b8a6a"/>
+  <path d="M62 78 C68 56 72 36 78 14" fill="none" stroke="#8a7a5a"/><path d="M58 104 L62 78" stroke="#2b1a0b" stroke-width="2"/></g>
+</svg>`;
+let errT = null;
 function aiErrorScreen(e, retry) {
-  FX.music.stop(); FX.bgm.play();
+  FX.music.stop(); FX.bgm.play(); clearInterval(errT);
   if (e.message === 'NO_KEY') { location.hash = '#settings'; toast('Avval bepul Gemini kalitingizni kiriting'); return; }
   if (e.message === 'BAD_KEY') { location.hash = '#settings'; toast('Kalit noto‘g‘ri yoki faol emas. Tekshirib qayta kiriting.'); return; }
+  const limit = e.message === 'LIMIT';
+  const title = limit ? 'Sehr kuchi biroz tindi…' : 'Siyoh to‘kilib ketdi!';
+  const text = limit
+    ? 'Google’ning bepul kvotasi shu daqiqa uchun tugadi. Qum soati to‘lishi bilan o‘zim qayta urinaman — choy ichib keling ☕'
+    : (e.message || 'Nimadir xato ketdi');
+  const tips = limit ? `<ul class="err-tips">
+      <li>Savollar sonini <b>5</b> yoki <b>10</b> ta qiling — kamroq kuch sarflanadi</li>
+      <li>Bir necha daqiqa kutsangiz, limit o‘zi tiklanadi</li>
+      <li>Kunlik limit tugagan bo‘lsa, ertaga yana to‘ladi</li></ul>` : '';
   render(`${backBtn('#books')}
-    <section class="parch center">${corners}<div class="ribbon">XATOLIK</div>
-      <p class="q" style="font-size:18px;margin-top:8px">${esc(e.message || 'Nimadir xato ketdi')}</p></section>
-    <button class="btn wide" id="retry">QAYTA URINISH</button>`);
-  document.getElementById('retry').onclick = retry;
+    <section class="parch errcard center">${corners}<div class="ribbon">${limit ? 'TANAFFUS' : 'XATOLIK'}</div>
+      ${limit ? HOURGLASS : INKBLOT}
+      <h2 class="err-title">${title}</h2>
+      <p class="err-text">${esc(text)}</p>${tips}
+    </section>
+    <button class="btn wide" id="retry"><span id="retryTxt">QAYTA URINISH</span></button>`);
+  const btn = document.getElementById('retry'), txt = document.getElementById('retryTxt');
+  btn.onclick = () => { clearInterval(errT); retry(); };
+  if (limit) {
+    let left = 45; btn.style.setProperty('--p', 0);
+    errT = setInterval(() => {
+      if (!document.body.contains(btn)) return clearInterval(errT);
+      left--; btn.style.setProperty('--p', (45 - left) / 45);
+      txt.textContent = left > 0 ? `QAYTA URINISH · ${left}` : 'URINYAPMIZ…';
+      if (left <= 0) { clearInterval(errT); retry(); }
+    }, 1000);
+    txt.textContent = `QAYTA URINISH · ${left}`;
+  }
 }
 
 /* ---------- screens ---------- */
@@ -355,7 +442,12 @@ function home() {
       <div><h1 class="brand">Kitob Sehri</h1><div class="hello">${name ? `Assalomu alaykum, ${esc(name)}` : 'O‘qigan kitobingizni sinab ko‘ring'}</div></div>
       <div style="display:flex;align-items:center;gap:10px">
         <button class="icon-btn" aria-label="Ovozni yoqish yoki o‘chirish" onclick="toggleSound(this)">${svg(ICON_SOUND(!FX.muted))}</button>
-        <div class="seal" aria-label="Jami ball"><b>${score}</b>BALL</div>
+        <div class="crest" aria-label="Jami ball: ${score}">
+          <svg class="crest-ring" viewBox="0 0 100 100" aria-hidden="true"><defs><path id="cr" d="M50 50m-40 0a40 40 0 1 1 80 0a40 40 0 1 1 -80 0"/></defs>
+            <text><textPath href="#cr">✦ SEHR ✦ BILIM ✦ KITOB ✦ SEHR ✦ BILIM ✦ KITOB </textPath></text></svg>
+          <div class="crest-core"><b class="count" data-to="${score}">${score}</b><small>BALL</small></div>
+          <span class="crest-star" aria-hidden="true"><svg><use href="#spark"/></svg></span>
+        </div>
       </div>
     </div>
     <div class="divider" aria-hidden="true"></div>

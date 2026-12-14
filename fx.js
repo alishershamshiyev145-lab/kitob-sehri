@@ -249,6 +249,61 @@ const FX = (() => {
   }
 
   /* ---------- waiting-room music: a looped excerpt of "Victorian Love Waltz" (Pixabay, royalty-free) ---------- */
+  /* ---------- music visualiser: a small golden rune-circle in the corner that breathes with the beat ---------- */
+  let analyser = null, freq = null, vizCv = null, vizG = null, vizOn = false, vizA = 0, beatAvg = 0, VSPARK = [];
+  function route(el) {
+    try {
+      if (!audio()) return;
+      if (!analyser) { analyser = ctx.createAnalyser(); analyser.fftSize = 128; analyser.smoothingTimeConstant = .8; freq = new Uint8Array(analyser.frequencyBinCount); analyser.connect(ctx.destination); }
+      const src = ctx.createMediaElementSource(el); src.connect(analyser);
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch (e) {}
+    el.addEventListener('play', startViz);
+  }
+  function startViz() {
+    if (reduce) return;
+    if (!vizCv) {
+      vizCv = document.createElement('canvas'); vizCv.className = 'vizcv'; vizCv.setAttribute('aria-hidden', 'true');
+      const d = Math.min(devicePixelRatio || 1, 2); vizCv.width = 120 * d; vizCv.height = 120 * d; vizG = vizCv.getContext('2d'); vizG.scale(d, d);
+      document.body.appendChild(vizCv);
+    }
+    if (vizOn) return; vizOn = true; requestAnimationFrame(vizFrame);
+  }
+  function vizFrame(t) {
+    const g = vizG, cx = 60, cy = 60;
+    let level = 0, bass = 0;
+    if (analyser) { analyser.getByteFrequencyData(freq); for (let i = 0; i < freq.length; i++) level += freq[i]; level /= freq.length * 255; bass = (freq[1] + freq[2] + freq[3]) / 765; }
+    const playing = level > 0.02;
+    vizA += ((playing ? 1 : 0) - vizA) * 0.05;
+    g.clearRect(0, 0, 120, 120);
+    if (vizA < 0.01 && !playing) { vizOn = false; return; }
+    g.globalAlpha = vizA; g.globalCompositeOperation = 'lighter';
+    // core glow
+    const r0 = 13 + bass * 9;
+    const core = g.createRadialGradient(cx, cy, 0, cx, cy, r0 * 2.4);
+    core.addColorStop(0, 'rgba(255,246,210,.95)'); core.addColorStop(.3, 'rgba(240,200,110,.55)'); core.addColorStop(1, 'rgba(200,140,50,0)');
+    g.fillStyle = core; g.beginPath(); g.arc(cx, cy, r0 * 2.4, 0, 6.29); g.fill();
+    // rune ring
+    const rot = t / 6000;
+    g.strokeStyle = 'rgba(240,208,138,.55)'; g.lineWidth = 1; g.setLineDash([2, 5]);
+    g.beginPath(); g.arc(cx, cy, 30, rot, rot + 6.29); g.stroke(); g.setLineDash([]);
+    // golden rays = frequency bars around the circle
+    const n = 32;
+    for (let i = 0; i < n; i++) {
+      const v = freq ? freq[2 + i] / 255 : 0, ang = i / n * 6.283 - rot * 2;
+      const r1 = 22, r2 = 22 + 4 + v * 22;
+      g.strokeStyle = `rgba(255,${200 + v * 50 | 0},${120 + v * 80 | 0},${.35 + v * .6})`; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1); g.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2); g.stroke();
+    }
+    // beat → sparks
+    beatAvg = beatAvg * .93 + bass * .07;
+    if (bass > beatAvg * 1.25 && bass > .35 && Math.random() < .6) for (let k = 0; k < 4; k++) { const a2 = Math.random() * 6.28, sp = .5 + Math.random() * 1.2; VSPARK.push({ x: cx, y: cy, vx: Math.cos(a2) * sp, vy: Math.sin(a2) * sp, l: 1 }); }
+    VSPARK = VSPARK.filter(s => (s.l -= .02) > 0);
+    for (const s of VSPARK) { s.x += s.vx; s.y += s.vy; g.fillStyle = `rgba(255,236,180,${s.l})`; g.beginPath(); g.arc(s.x, s.y, 1.4, 0, 6.29); g.fill(); }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    requestAnimationFrame(vizFrame);
+  }
+
   const music = (() => {
     let el = null, fadeT = null;
     function fade(to, ms, done) {
@@ -258,7 +313,7 @@ const FX = (() => {
     return {
       start() {
         if (muted) return;
-        if (!el) { el = new Audio('music.mp3'); el.loop = true; el.preload = 'auto'; }
+        if (!el) { el = new Audio('music.mp3'); el.loop = true; el.preload = 'auto'; route(el); }
         el.volume = 0; const p = el.play(); if (p && p.catch) p.catch(() => {});
         fade(0.55, 1500);
       },
@@ -271,7 +326,7 @@ const FX = (() => {
       fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); el.volume = from + (to - from) * k; if (k >= 1) { clearInterval(fadeT); done && done(); } }, 40); }
     function go() {
       if (!want || muted || !unlocked) return;
-      if (!el) { el = new Audio('bg.mp3'); el.loop = true; el.preload = 'auto'; el.volume = 0; }
+      if (!el) { el = new Audio('bg.mp3'); el.loop = true; el.preload = 'auto'; el.volume = 0; route(el); }
       if (el.paused) { el.volume = 0; const p = el.play(); if (p && p.catch) p.catch(() => {}); }
       fade(0.4, 3500);
     }
