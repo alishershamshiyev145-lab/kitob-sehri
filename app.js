@@ -1,0 +1,613 @@
+/* Kitob Sehri — standalone website. Runs fully in the browser.
+   Each visitor uses their own free Gemini API key, stored only in their browser. */
+const $app = document.getElementById('app');
+const GEMINI_MODEL = 'gemini-3.8-flash';
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const SECONDS = 20;
+const POINTS = { oson: 1, orta: 2, qiyin: 3 };
+const LEVELS = { oson: 'Oson', orta: 'O‘rta', qiyin: 'Qiyin' };
+
+const BOOKS = [
+  ['O‘tkan kunlar', 'Abdulla Qodiriy', 'uz'], ['Mehrobdan chayon', 'Abdulla Qodiriy', 'uz'],
+  ['Kecha va kunduz', 'Cho‘lpon', 'uz'], ['Shum bola', 'G‘afur G‘ulom', 'uz'],
+  ['Dunyoning ishlari', 'O‘tkir Hoshimov', 'uz'], ['Ufq', 'Said Ahmad', 'uz'],
+  ['Sariq devni minib', 'Xudoyberdi To‘xtaboyev', 'uz'],
+  ['Atom odatlar', 'Jeyms Klir', 'jahon'], ['Jinoyat va jazo', 'Fyodor Dostoyevskiy', 'jahon'],
+  ['Alkimyogar', 'Paulo Koelo', 'jahon'], ['Kichkina shahzoda', 'Antuan de Sent-Ekzyuperi', 'jahon'],
+  ['Chol va dengiz', 'Ernest Xeminguey', 'jahon'], ['1984', 'Jorj Oruell', 'jahon'],
+].map(([title, author, cat]) => ({ title, author, cat }));
+
+const QUOTES = [
+  ['Go‘zallik dunyoni qutqaradi', 'Fyodor Dostoyevskiy', '«Idiot»', 'lady'],
+  ['Barcha baxtli oilalar bir-biriga o‘xshaydi, har bir baxtsiz oila esa o‘zicha baxtsiz', 'Lev Tolstoy', '«Anna Karenina»', 'house'],
+  ['Bo‘lmoq yoki bo‘lmaslik — masala shu', 'Uilyam Shekspir', '«Gamlet»', 'skull'],
+  ['Odami ersang, demagil odami, Oniki yo‘q xalq g‘amidin g‘ami', 'Alisher Navoiy', '', 'domes'],
+  ['Eng muhim narsani ko‘z bilan ko‘rib bo‘lmaydi. Faqat qalb hushyor', 'Antuan de Sent-Ekzyuperi', '«Kichkina shahzoda»', 'rose2'],
+  ['Sen qo‘lga o‘rgatganing uchun umrbod javobgarsan', 'Antuan de Sent-Ekzyuperi', '«Kichkina shahzoda»', 'lights'],
+  ['Inson mag‘lubiyat uchun yaratilmagan. Uni yo‘q qilish mumkin, ammo yengib bo‘lmaydi', 'Ernest Xeminguey', '«Chol va dengiz»', 'fire'],
+  ['Agar biror narsani chin dildan istasang, butun olam uning amalga oshishiga ko‘maklashadi', 'Paulo Koelo', '«Alkimyogar»', 'openbook'],
+  ['Soddalik, ezgulik va haqiqat bo‘lmagan joyda buyuklik ham yo‘q', 'Lev Tolstoy', '«Urush va tinchlik»', 'snow'],
+  ['Haqiqiy muhabbat yo‘li hech qachon ravon bo‘lmagan', 'Uilyam Shekspir', '«Yoz kechasidagi tush»', 'lady'],
+  ['Tilga ixtiyorsiz — elga e’tiborsiz', 'Alisher Navoiy', '«Mahbub ul-qulub»', 'domes'],
+  ['Har kimki vafo qilsa, vafo topgusidur, Har kimki jafo qilsa, jafo topgusidur', 'Zahiriddin Muhammad Bobur', 'ruboiy', 'candle'],
+  ['Tarbiya biz uchun yo hayot — yo mamot, yo najot — yo halokat, yo saodat — yo falokat masalasidir', 'Abdulla Avloniy', '«Turkiy guliston yoxud axloq»', 'book'],
+  ['Fikrlayapman, demak, mavjudman', 'Rene Dekart', '', 'candle'],
+  ['Men faqat hech narsa bilmasligimni bilaman', 'Suqrot', '', 'skull'],
+  ['Ilm olish — igna bilan quduq qazishdir', 'Xalq maqoli', '', 'openbook'],
+  ['Urush — bu tinchlik. Erkinlik — bu qullik. Jaholat — bu kuch', 'Jorj Oruell', '«1984»', 'fire'],
+  ['Hamma dunyoni o‘zgartirishni o‘ylaydi, ammo hech kim o‘zini o‘zgartirishni o‘ylamaydi', 'Lev Tolstoy', '', 'snow'],
+  ['Kitob — bilim manbai, uni sevinglar', 'Maksim Gorkiy', '', 'book'],
+  ['Kimki bir ko‘ngli buzug‘ning ko‘nglin obod aylagay, Oni Haq bir Ka’bani qilg‘oncha obod aylagay', 'Alisher Navoiy', '', 'domes'],
+];
+// a different quote every day (Tashkent time); a shuffled order so neighbours don't repeat the same author
+const dayQuote = () => { const d = Math.floor((Date.now() + 5 * 3600e3) / 864e5); return QUOTES[(d * 7) % QUOTES.length]; };
+
+
+/* original sepia "engravings" for the quote of the day (drawn in code, viewBox 92x116) */
+const ART_DEFS = `<defs>
+  <linearGradient id="aSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3020"/><stop offset=".55" stop-color="#6b5532"/><stop offset="1" stop-color="#2a1f12"/></linearGradient>
+  <linearGradient id="aNight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1430"/><stop offset="1" stop-color="#3a3350"/></linearGradient>
+  <radialGradient id="aGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd890" stop-opacity=".9"/><stop offset="1" stop-color="#ffb050" stop-opacity="0"/></radialGradient>
+  <radialGradient id="aVig" cx=".5" cy=".45" r=".7"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".65"/></radialGradient>
+  <pattern id="aHatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0v3" stroke="#000" stroke-opacity=".18" stroke-width=".8"/></pattern>
+</defs>`;
+const TWINKLE = (x, y, d = 0) => `<path class="tw" style="animation-delay:${d}s" d="M${x} ${y - 4}l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff1c4"/>`;
+const ART = {
+  // a lady in an oval-arched portrait, winding road and hills behind her
+  lady: `<rect width="92" height="116" fill="url(#aSky)"/>
+    <path d="M0 62c10-8 18-4 26-10s14-4 20-2M60 48c8-3 18 2 32-4v20H58z" fill="#4a3c22" opacity=".8"/>
+    <path d="M0 70c14-6 22 2 34-4M70 58c6 2 12 0 22 4" stroke="#8a7445" fill="none" stroke-width="1"/>
+    <path d="M14 76c6-6 2-10 10-14" stroke="#b39a62" fill="none" stroke-width="1.4"/>
+    <path d="M70 66c-4 4 2 8-4 12" stroke="#b39a62" fill="none" stroke-width="1.2"/>
+    <path d="M22 116c2-22 10-34 24-36s22 14 24 36z" fill="#2c2214"/>
+    <path d="M30 116c2-14 7-22 16-24 9 2 14 10 16 24" fill="#3b2c19"/>
+    <path d="M42 92q4 3 8 0" stroke="#c9a874" fill="none" stroke-width=".8"/>
+    <rect x="42" y="72" width="8" height="12" fill="#c9a274"/>
+    <path d="M30 62c0-18 6-30 16-30s16 12 16 30c0 8-4 14-6 18-2-10-2-8-2-14l-8-4-8 4c0 6 0 4-2 14-2-4-6-10-6-18z" fill="#2a1d10"/>
+    <ellipse cx="46" cy="58" rx="9.5" ry="12.5" fill="#d7b582"/>
+    <path d="M36.5 54c2-10 6-14 9.5-14s8 4 9.5 14c-3-6-6-8-9.5-8s-6.5 2-9.5 8z" fill="#2a1d10"/>
+    <path d="M41.5 56.5q1.6-1 3 0M47.5 56.5q1.6-1 3 0" stroke="#5a4020" stroke-width=".8" fill="none"/>
+    <path d="M46 58v4.5l-1 .8" stroke="#a88456" stroke-width=".6" fill="none"/>
+    <path d="M43.5 66q2.5 1.4 5 0" stroke="#7a4a2a" stroke-width=".9" fill="none" stroke-linecap="round"/>
+    <path d="M32 112c4-6 10-8 14-8s10 2 14 8" stroke="#1a120a" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <rect width="92" height="116" fill="url(#aHatch)"/>`,
+  // a snowy cottage, every window warm — "happy families"
+  house: `<rect width="92" height="116" fill="url(#aNight)"/>
+    ${TWINKLE(18, 18, 0)}${TWINKLE(70, 26, 1.3)}${TWINKLE(48, 12, 2.1)}
+    <circle cx="74" cy="16" r="6" fill="#f4e6be"/><circle cx="76.5" cy="14.5" r="5.5" fill="#1a2040"/>
+    <path d="M0 92c20-8 40-6 92-2v26H0z" fill="#d8d2c4"/>
+    <path d="M14 92V62l24-20 24 20v30z" fill="#3a2614"/>
+    <path d="M8 64l30-26 30 26" stroke="#e8e2d4" stroke-width="5" fill="none" stroke-linejoin="round"/>
+    <rect x="52" y="40" width="6" height="14" fill="#2a1a0e"/><rect x="51" y="38" width="8" height="3" fill="#e8e2d4"/>
+    <path class="smoke" d="M55 36c-3-5 3-7 0-12s3-7 1-11" stroke="#b9b4c8" stroke-width="1.6" fill="none" opacity=".5"/>
+    <circle cx="38" cy="58" r="12" fill="url(#aGlow)" class="flick"/>
+    <rect x="21" y="68" width="10" height="10" fill="#ffcf6e" class="flick"/><rect x="45" y="68" width="10" height="10" fill="#ffcf6e" class="flick" style="animation-delay:-1.2s"/>
+    <rect x="33" y="76" width="9" height="16" fill="#ffb84a"/>
+    <path d="M26 68v10M21 73h10M50 68v10M45 73h10" stroke="#3a2614" stroke-width="1.2"/>
+    <path d="M70 92l6-22 6 22zM72 82l4-14 4 14z" fill="#1d2a24"/>
+    <rect width="92" height="116" fill="url(#aHatch)"/>`,
+  // skull on a closed tome with a guttering candle
+  skull: `<rect width="92" height="116" fill="#1e150c"/>
+    <circle cx="66" cy="44" r="28" fill="url(#aGlow)" class="flick"/>
+    <rect x="62" y="52" width="8" height="30" fill="#e8dcc0"/><path d="M62 54c2 2 4-1 8 2" stroke="#c9bb98" fill="none"/>
+    <path d="M66 52c-4-6 0-12 0-16 3 5 5 10 0 16z" fill="#ffcf6e" class="flame"/>
+    <path d="M10 98h72l4-10H14z" fill="#5a1e18"/><path d="M14 88h72" stroke="#d9b45f" stroke-width="1"/>
+    <path d="M10 98h72v6H10z" fill="#3a120e"/><path d="M12 101h68" stroke="#e6d6b0" stroke-width="1.2"/>
+    <path d="M22 86c-6-18 2-36 18-36s24 16 18 34l-4 2v6H28v-6z" fill="#e4d5b2"/>
+    <path d="M22 86c-6-18 2-36 18-36" stroke="#8a7a58" fill="none" stroke-width="1"/>
+    <ellipse cx="33" cy="72" rx="5.5" ry="6" fill="#1e150c"/><ellipse cx="47" cy="72" rx="5.5" ry="6" fill="#1e150c"/>
+    <path d="M40 76l-2.5 6h5z" fill="#1e150c"/>
+    <path d="M31 88v4M35 88v4M39 88v4M43 88v4M47 88v4" stroke="#7a6a4a" stroke-width=".9"/>
+    <path d="M18 30l20 14" stroke="#e6d6b0" stroke-width="1.3"/><path d="M14 26c6 0 10 2 6 8z" fill="#efe3c8"/>
+    <rect width="92" height="116" fill="url(#aHatch)"/>`,
+  // domes and a minaret under a crescent
+  domes: `<rect width="92" height="116" fill="url(#aNight)"/>
+    ${TWINKLE(20, 22, .4)}${TWINKLE(52, 14, 1.7)}${TWINKLE(80, 40, 2.6)}
+    <circle cx="68" cy="22" r="9" fill="#f4e6be"/><circle cx="72" cy="19" r="8" fill="#141a38"/>
+    <path d="M0 116V96h92v20z" fill="#2a1d12"/>
+    <rect x="12" y="38" width="10" height="60" fill="#6a5432"/><path d="M10 38h14l-7-12z" fill="#3a6a72"/><rect x="11" y="56" width="12" height="3" fill="#d9b45f"/>
+    <path d="M28 98V74h40v24z" fill="#7a6038"/>
+    <path d="M32 74c0-16 8-24 16-24s16 8 16 24z" fill="#2f7682"/><path d="M48 50v-6" stroke="#d9b45f" stroke-width="1.4"/>
+    <path d="M40 98V84a8 8 0 0 1 16 0v14z" fill="#3a2614"/>
+    <path d="M40 98V84a8 8 0 0 1 16 0v14" stroke="#d9b45f" fill="none" stroke-width=".9"/>
+    <path d="M30 74h36" stroke="#d9b45f" stroke-width="1.2"/>
+    <path d="M68 98V82c0-8 6-12 10-12s10 4 10 12v16z" fill="#6a5432"/><path d="M70 82c0-8 4-12 8-12s8 4 8 12z" fill="#2f7682"/>
+    <circle cx="48" cy="90" r="7" fill="url(#aGlow)" class="flick"/>
+    <rect width="92" height="116" fill="url(#aHatch)"/>`,
+  // an open book glowing with stars rising out of it
+  book: `<rect width="92" height="116" fill="#1e150c"/>
+    <circle cx="46" cy="66" r="34" fill="url(#aGlow)" class="flick"/>
+    ${TWINKLE(30, 40, 0)}${TWINKLE(58, 30, .9)}${TWINKLE(46, 20, 1.8)}${TWINKLE(66, 48, 2.4)}
+    <path d="M12 84c12-6 24-6 34 0 10-6 22-6 34 0v8c-12-6-24-6-34 0-10-6-22-6-34 0z" fill="#5a1e18"/>
+    <path d="M14 80c11-7 22-7 32 0v8c-10-6-21-6-32 0zM46 80c10-7 21-7 32 0v8c-11-6-22-6-32 0z" fill="#efe3c8"/>
+    <path d="M18 82c8-3 16-3 24 0M18 85c8-3 16-3 24 0M50 82c8-3 16-3 24 0M50 85c8-3 16-3 24 0" stroke="#9a8a6a" stroke-width=".6" fill="none"/>
+    <rect width="92" height="116" fill="url(#aHatch)"/>`,
+};
+const PHOTO = {
+  lady: ['Red_rose_with_black_background.jpg', 'Qizil atirgul — Wikimedia Commons, CC BY-SA'],
+  house: ['View_of_a_frosty_evening_through_a_window_on_a_Scottish_farm.jpg', 'Qishki oqshom — Wikimedia Commons, CC BY-SA'],
+  skull: ['Cezanne_-_Stilleben_mit_Totenkopf,_Kerze_und_Buch.jpg', 'P. Sezann, «Bosh suyagi, sham va kitob» (1866) — jamoat mulki'],
+  domes: ['Registan_-_Sherdor_madrasa.jpg', 'Registon, Sherdor madrasasi — Wikimedia Commons, CC BY 3.0'],
+  book: ['Old_book_bindings.jpg', 'Eski kitoblar, Merton kolleji — Wikimedia Commons, CC BY-SA'],
+  rose2: ['Rose_Prickles.jpg', 'Atirgul — Noodle snacks, Wikimedia Commons, CC BY-SA'],
+  lights: ['Light_pillars_over_Laramie_Wyoming_in_winter_night.jpg', 'Qishki tun yog‘dusi — Wikimedia Commons, CC BY-SA'],
+  fire: ['Snow_and_fire.jpg', 'Qor va olov — Wikimedia Commons, CC BY-SA'],
+  openbook: ['Aufgeschlagenes_Buch_--_2020_--_4195-201.jpg', 'Ochiq kitob — Dietmar Rabich, Wikimedia Commons, CC BY-SA 4.0'],
+  snow: ['Snowy_garden_in_Bois_de_Roly_(DSC00089).jpg', 'Qorli bog‘ — Trougnouf, Wikimedia Commons, CC BY'],
+  candle: ['Kerze_--_2021_--_5335.jpg', 'Sham — Dietmar Rabich, Wikimedia Commons, CC BY-SA 4.0'],
+};
+const photoUrl = f => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f)}?width=360`;
+const quoteArt0 = key => `<svg class="qart" viewBox="0 0 92 116" aria-hidden="true">${ART_DEFS}<g class="kb">${ART[key] || ART.book}</g><rect width="92" height="116" fill="url(#aVig)"/></svg>`;
+const quoteArt = key => { const p = PHOTO[key] || PHOTO.book;
+  return `${quoteArt0(key)}<img class="qphoto" src="${photoUrl(p[0])}" alt="" title="${esc(p[1])}" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()">`; };
+
+const ICON = {
+  test: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
+  book: 'M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z',
+  cup: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',
+  audio: 'M3 14v-2a9 9 0 0 1 18 0v2M3 14h4v6H3zM17 14h4v6h-4z',
+  chart: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+  key: 'M15 7a4 4 0 1 1-3.5 6H9v2H7v2H4v-3l6.5-6.5A4 4 0 0 1 15 7zM16 9h.01',
+};
+
+/* ---------- storage (browser only) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+const getKey = () => store.get('ks_key', '');
+const hist = () => store.get('ks_hist', []);
+
+/* ---------- helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const corners = ['tl', 'tr', 'bl', 'br'].map(p => `<svg class="c ${p}" aria-hidden="true"><use href="#flour"/></svg>`).join('');
+const initials = n => esc(String(n).split(' ').map(w => w[0]).slice(-2).join(''));
+const gradeOf = (r, t) => { const g = t ? Math.round(10 * r / t) : 0; return [g, g === 10 ? '🤩' : g >= 8 ? '😄' : g >= 6 ? '🙂' : g >= 4 ? '😐' : g >= 2 ? '😞' : '😑']; };
+const ICON_SOUND = on => on ? 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11' : 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6';
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2800);
+}
+const FOOTER = `<footer class="credit">
+  <svg class="cf l" aria-hidden="true"><use href="#flour"/></svg><svg class="cf r" aria-hidden="true"><use href="#flour"/></svg>
+  <div class="cr-by">Created by <b>Alisher Shamshiyev</b></div>
+  <div class="cr-tg">Savollar uchun: <a href="https://t.me/aiisherbro" target="_blank" rel="noopener">Tg: @aiisherbro</a></div>
+  <div class="cr-img">Rasmlar: Wikimedia Commons, Open Library · Musiqa: Pixabay</div>
+</footer>`;
+const KEY_JOKES = ['Sehrli kalit eshikni ochdi — kutubxonachi hatto qo‘rqib ketdi 😄', 'Boyo‘g‘li kalitni tekshirib, «zo‘r!» dedi 🦉',
+  'Endi savollar sizdan qo‘rqadi 😎', 'Kalit tishlari joyida, qulf xursand 🗝️', 'Gemini salom aytdi va choy qo‘ydi ☕'];
+const FUNNY = {
+  quiz: ['Kutubxonachi chang bosgan javonlardan kitobingizni qidiryapti…', 'Boyo‘g‘li savollarni xatga o‘rab, yo‘lga chiqdi 🦉',
+    'Sehrli pat o‘zi yozyapti — faqat siyohi tugab qolmasa bo‘ldi…', 'Sahifalar «meni ham so‘ra!» deb talashib qolishdi 📖',
+    'Shamni o‘chirmang, savollar qorong‘ida adashib qoladi 🕯️', 'Muallifning o‘zidan maslahat so‘radik… hali javob bermadi',
+    'Oson savollarni qiyinlashtirib, qiyinlarini… yana qiyinlashtiryapmiz 😏', 'Ko‘zoynagingizni taqing — sehr boshlanmoqda 🔮',
+    'Varaqlarni sanab bo‘lgach, nafasimizni rostlayapmiz…', 'Javoblarni ko‘chirib olishga urinmang, pat hammasini ko‘rib turibdi 👀'],
+  result: ['Ballaringizni oltin tarozida tortyapmiz ⚖️', 'Sehrgar natijangizni qadimiy daftarga yozyapti…',
+    'Konfetti tayyorlanmoqda… ehtimol 🎉', 'Boyo‘g‘li baholarni tekshirib chiqyapti 🦉', 'Muallif natijangizni eshitib, ko‘zoynagini to‘g‘rilab qo‘ydi'],
+};
+let funnyT = null;
+/* an old parchment with a quill writing lines of ink, drawn in SVG; lines are random "handwriting" scribbles */
+function animateQuill() {
+  const svg = document.querySelector('.quill-scene svg'); if (!svg) return;
+  const inks = [...svg.querySelectorAll('.ink')], quill = svg.querySelector('.quill');
+  const lens = inks.map(p => p.getTotalLength());
+  inks.forEach((p, k) => { p.style.strokeDasharray = lens[k]; p.style.strokeDashoffset = lens[k]; });
+  const per = 1700, total = per * inks.length + 1400; let t0 = performance.now();
+  (function frame(t) {
+    if (!document.body.contains(svg)) return;
+    let e = Math.max(0, t - t0); if (e > total) { t0 = t; e = 0; inks.forEach((p, k) => p.style.strokeDashoffset = lens[k]); }
+    const li = Math.min(inks.length - 1, Math.floor(e / per)), k = Math.min(1, (e - li * per) / (per * .92));
+    inks.forEach((p, j) => { if (j < li) p.style.strokeDashoffset = 0; });
+    if (e < per * inks.length) {
+      inks[li].style.strokeDashoffset = lens[li] * (1 - k);
+      const pt = inks[li].getPointAtLength(lens[li] * k);
+      quill.setAttribute('transform', `translate(${pt.x} ${pt.y + Math.sin(t / 45) * .8})`);
+    } else quill.setAttribute('transform', `translate(${236} ${150})`);
+    requestAnimationFrame(frame);
+  })(t0);
+}
+function QUILL_SCENE() {
+  const lines = [0, 1, 2, 3, 4].map(i => {
+    const y = 38 + i * 22, x0 = 34, x1 = i === 4 ? 150 : 232;
+    let d = `M${x0} ${y}`, x = x0;
+    while (x < x1) { const w = 5 + Math.random() * 7, h = 4 + Math.random() * 7; d += ` q${w / 2} ${-h} ${w} 0 q${w / 3} ${h * .7} ${w * .8} ${Math.random() * 2 - 1}`; x += w * 1.8; if (Math.random() < .18) { d += ` m${6 + Math.random() * 4} 0`; x += 8; } }
+    return `<path class="ink" style="--i:${i}" pathLength="1" d="${d}"/>`;
+  }).join('');
+  return `<div class="quill-scene" aria-hidden="true"><svg viewBox="0 0 270 170">
+    <defs><filter id="rough"><feTurbulence baseFrequency=".04" numOctaves="3" seed="3"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
+      <radialGradient id="pg" cx=".45" cy=".4" r=".75"><stop offset="0" stop-color="#f6e7c1"/><stop offset=".7" stop-color="#e2c78f"/><stop offset="1" stop-color="#b48a4c"/></radialGradient></defs>
+    <g filter="url(#rough)"><rect x="12" y="10" width="246" height="150" rx="4" fill="url(#pg)"/></g>
+    <rect x="12" y="10" width="246" height="150" rx="4" fill="none" stroke="#8a6a32" stroke-opacity=".35"/>
+    <circle cx="230" cy="140" r="9" fill="#8e2a22" opacity=".85"/><circle cx="230" cy="140" r="5" fill="none" stroke="#5a1410" stroke-width="1"/>
+    <g fill="none" stroke="#2b1a0b" stroke-width="1.5" stroke-linecap="round">${lines}</g>
+    <g class="quill"><g transform="translate(-2 -58) rotate(-28 0 58)">
+      <path d="M0 58 L3 40 C-6 26 -2 8 14 0 C12 14 12 30 4 42 Z" fill="#f3ead6" stroke="#9b8a6a" stroke-width=".8"/>
+      <path d="M3 40 C6 26 9 14 14 0" fill="none" stroke="#8a7a5a" stroke-width=".8"/>
+      <path d="M0 58 L3 40" stroke="#2b1a0b" stroke-width="1.6"/></g></g>
+  </svg></div>`;
+}
+function render(html, footer) {
+  clearInterval(funnyT);
+  $app.innerHTML = `<div class="fade" style="display:flex;flex-direction:column;gap:16px">${html}</div>${footer ? FOOTER : ''}`; window.scrollTo(0, 0);
+  FX.loadCovers($app);
+  $app.querySelectorAll('.grid,.list').forEach(g => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12))));
+}
+function loading(text, music, kind = music ? 'quiz' : 'result') {
+  FX.bgm.stop(); if (music) FX.music.start(); else FX.music.stop();
+  const lines = FUNNY[kind].slice().sort(() => Math.random() - .5);
+  render(`${QUILL_SCENE()}
+    <p class="center wait-title">${esc(text)}</p>
+    <p class="center funny" id="funny">${esc(lines[0])}</p>`, true);
+  animateQuill();
+  let i = 0;
+  funnyT = setInterval(() => { const el = document.getElementById('funny'); if (!el) return clearInterval(funnyT);
+    el.classList.add('out'); setTimeout(() => { el.textContent = lines[++i % lines.length]; el.classList.remove('out'); }, 450); }, 3400);
+}
+function setTab(name) {
+  document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+  document.getElementById('tabbar').classList.toggle('hidden', name === 'quiz');
+}
+const backBtn = (to = '#home') => `<button class="back" onclick="location.hash='${to}'">‹ Orqaga</button>`;
+const tile = (icon, title, sub, onclick, cls = '') => `
+  <button class="tile ${cls}" onclick="${onclick}">
+    ${['tl', 'tr', 'bl', 'br'].map(p => `<svg class="fl ${p}" aria-hidden="true"><use href="#flour"/></svg>`).join('')}
+    <span class="tstar" aria-hidden="true"><svg><use href="#spark"/></svg></span>
+    <span class="medal">${svg(icon)}</span>
+    <span><b>${title}</b>${sub ? `<br><small>${sub}</small>` : ''}</span>
+  </button>`;
+function toggleSound(btn) { FX.setMuted(!FX.muted); if (!FX.muted) FX.bgm.play(); if (btn) btn.innerHTML = svg(ICON_SOUND(!FX.muted)); if (!FX.muted) FX.play('tap'); toast(FX.muted ? 'Ovoz o‘chirildi' : 'Ovoz yoqildi'); }
+
+/* ---------- AI (Gemini, called straight from the browser) ---------- */
+const FOCUS = ['bosh va ikkinchi darajali qahramonlar', 'voqealar joyi va vaqti', 'kitob boshlanishi', 'kitob o‘rtasidagi burilish nuqtalari',
+  'kitob yakuni', 'qahramonlar o‘rtasidagi munosabatlar', 'muallifning asosiy g‘oyalari', 'ramzlar va detallar', 'sabab-oqibat bog‘liqliklari',
+  'qahramonlarning qarorlari va ularning natijasi', 'kitobdagi muhim tushunchalar va misollar', 'kam e’tibor beriladigan, lekin muhim tafsilotlar'];
+const askedKey = t => 'ks_asked_' + String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+const PROMPT = (title, author, count, level, avoid, focus) => `«${title}»${author ? ` (${author})` : ''} kitobi bo‘yicha ${count} ta test savoli tuz.
+Bu safar asosan quyidagilarga e’tibor qarat: ${focus.join('; ')}. Har safar yangi, boshqacha savollar bo‘lsin.
+${avoid.length ? `Bu savollar avval berilgan — ularni va ularga o‘xshashlarini TAKRORLAMA:\n${avoid.map(q => '- ' + q).join('\n')}\n` : ''}
+Daraja — ${{ oson: 'oson: asosiy qahramonlar, voqea joyi, asosiy syujet yoki asosiy g‘oyalar', orta: 'o‘rta: voqealar ketma-ketligi, sabab-oqibat, asosiy tushunchalar', qiyin: 'qiyin: chuqur g‘oya, ramzlar, nozik tafsilotlar va ularning ma’nosi' }[level]}.
+Talablar:
+- O‘zbek tilida (lotin), savol qisqa (1 jumla) va ma’noli bo‘lsin, kitobni haqiqatan o‘qiganini tekshirsin.
+- Har savolda 4 ta variant, faqat bittasi to‘g‘ri; noto‘g‘rilari ishonarli bo‘lsin.
+- Faqat ishonchli biladigan faktlardan foydalan. Ishonching komil bo‘lmagan tafsilotni so‘rama.
+- Agar bu kitobni yaxshi bilmasang yoki bunday kitob yo‘q bo‘lsa, faqat [] qaytar.
+- Kitobdan uzun parcha ko‘chirma.
+- "explanation" — 1 jumlali izoh.
+Faqat JSON qaytar, boshqa hech narsa yozma:
+[{"q":"...","options":["...","...","...","..."],"answer":0,"explanation":"..."}]`;
+
+const FEEDBACK = (title, author, right, total, wrong) => `O‘quvchi «${title}»${author ? ` (${author})` : ''} kitobi bo‘yicha test yechdi: ${right}/${total} to‘g‘ri.
+Xato qilgan savollari:
+${wrong.map(w => `- ${w.q} (to‘g‘ri javob: ${w.right})`).join('\n') || '- yo‘q'}
+O‘zbek tilida (lotin) 2-3 qisqa jumla yoz: kitobni qanchalik tushungani haqida iliq baho va kitobning qaysi qism yoki mavzularini qayta o‘qishi kerakligini aniq ayt. Faqat ishonchli biladigan bo‘lim yoki mavzularni nomla. Hammasi to‘g‘ri bo‘lsa — maqtab, keyingi o‘qish uchun bitta o‘xshash kitob tavsiya qil. Faqat matnni yoz.`;
+
+class AIError extends Error {}
+async function ask(prompt, maxTokens, creative) {
+  const key = getKey();
+  if (!key) throw new AIError('NO_KEY');
+  let res;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      res = await fetch(GEMINI_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: 'low' }, ...(creative ? { temperature: 1.0, topP: 0.97, seed: Math.floor(Math.random() * 1e9) } : {}) } }),
+      });
+    } catch (e) { throw new AIError('Internetga ulanib bo‘lmadi. Aloqani tekshiring.'); }
+    if (![429, 500, 502, 503, 504].includes(res.status)) break;
+    await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+  }
+  if (res.status === 400 || res.status === 401 || res.status === 403) throw new AIError('BAD_KEY');
+  if (res.status === 429) throw new AIError('Bepul limit vaqtincha tugadi. Bir daqiqadan keyin urinib ko‘ring.');
+  if (!res.ok) throw new AIError('Google AI hozir band. Birozdan keyin qayta urinib ko‘ring.');
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts.filter(p => !p.thought).map(p => p.text || '').join('');
+}
+
+async function makeQuestions(book, level, count) {
+  const asked = store.get(askedKey(book.title), []);
+  const focus = FOCUS.slice().sort(() => Math.random() - .5).slice(0, 3);
+  const text = await ask(PROMPT(book.title, book.author, count, level, asked.slice(0, 40), focus), 6000, true);
+  const m = text.match(/\[[\s\S]*\]/);
+  let items;
+  try { items = JSON.parse(m ? m[0] : text); } catch (e) { throw new AIError('AI javobi tushunarsiz chiqdi. Qayta urinib ko‘ring.'); }
+  const out = [];
+  for (const it of items) {
+    const opts = (it.options || []).slice(0, 4).map(String), ans = +it.answer;
+    if (opts.length !== 4 || !(ans >= 0 && ans < 4)) continue;
+    const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+    out.push({ q: String(it.q), options: order.map(i => opts[i]), answer: order.indexOf(ans), explanation: String(it.explanation || '') });
+  }
+  const seen = new Set(asked.map(s => s.toLowerCase()));
+  const fresh = out.filter(q => !seen.has(q.q.toLowerCase()));
+  const pick = (fresh.length >= Math.min(count, out.length) ? fresh : out.sort((x, y) => seen.has(x.q.toLowerCase()) - seen.has(y.q.toLowerCase()))).slice(0, count);
+  if (pick.length) store.set(askedKey(book.title), [...pick.map(q => q.q), ...asked].slice(0, 80));
+  if (pick.length) return pick;
+  if (!out.length) throw new AIError('AI bu kitobni yaxshi tanimadi. Nomi va muallifini to‘liq, to‘g‘ri yozib qayta urinib ko‘ring.');
+  return out.slice(0, count);
+}
+
+function aiErrorScreen(e, retry) {
+  FX.music.stop(); FX.bgm.play();
+  if (e.message === 'NO_KEY') { location.hash = '#settings'; toast('Avval bepul Gemini kalitingizni kiriting'); return; }
+  if (e.message === 'BAD_KEY') { location.hash = '#settings'; toast('Kalit noto‘g‘ri yoki faol emas. Tekshirib qayta kiriting.'); return; }
+  render(`${backBtn('#books')}
+    <section class="parch center">${corners}<div class="ribbon">XATOLIK</div>
+      <p class="q" style="font-size:18px;margin-top:8px">${esc(e.message || 'Nimadir xato ketdi')}</p></section>
+    <button class="btn wide" id="retry">QAYTA URINISH</button>`);
+  document.getElementById('retry').onclick = retry;
+}
+
+/* ---------- screens ---------- */
+function home() {
+  setTab('home');
+  const [text, author, source, art] = dayQuote();
+  const h = hist(), score = h.reduce((s, a) => s + (a.score || 0), 0);
+  const name = store.get('ks_name', '');
+  render(`
+    <div class="top">
+      <div><h1 class="brand">Kitob Sehri</h1><div class="hello">${name ? `Assalomu alaykum, ${esc(name)}` : 'O‘qigan kitobingizni sinab ko‘ring'}</div></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" aria-label="Ovozni yoqish yoki o‘chirish" onclick="toggleSound(this)">${svg(ICON_SOUND(!FX.muted))}</button>
+        <div class="seal" aria-label="Jami ball"><b>${score}</b>BALL</div>
+      </div>
+    </div>
+    <div class="divider" aria-hidden="true"></div>
+    <section class="parch" style="margin-top:6px">${corners}
+      <div class="ribbon">KUN IBORASI</div>
+      <div class="quote">
+        <div class="portrait">${quoteArt(art)}</div>
+        <div><div class="quote-text">${('«' + text + '»').split(' ').map((w, k, all) => `<span class="w hl" style="--k:${k}">${esc(w)}${k < all.length - 1 ? ' ' : ''}</span>`).join('')}</div>
+        <div class="quote-by">— ${esc(author)}${source ? ', ' + esc(source) : ''}</div></div>
+      </div>
+    </section>
+    ${getKey() ? '' : `<button class="item" style="text-align:left;color:inherit" onclick="location.hash='#settings'">
+      <span class="medal">${svg(ICON.key)}</span>
+      <div class="grow"><div class="t">Bepul AI kalitni ulang</div><div class="s">2 daqiqa: Google AI Studio’dan kalit oling va shu yerga qo‘ying</div></div></button>`}
+    <div class="grid">
+      ${tile(ICON.test, 'Test yechish', 'istalgan kitob', "location.hash='#books'")}
+      ${tile(ICON.cup, 'Kitoblar', 'o‘zbek va jahon', "location.hash='#books'")}
+      ${tile(ICON.chart, 'Natijalarim', h.length ? h.length + ' ta test' : '', "location.hash='#results'")}
+      ${tile(ICON.key, 'AI kalit', getKey() ? 'ulangan ✓' : 'ulanmagan', "location.hash='#settings'")}
+      ${tile(ICON.book, 'Kun paragrafi', 'tez orada', "toast('Tez orada qo‘shiladi ✨')", 'soon')}
+      ${tile(ICON.audio, 'Audio kitoblar', 'tez orada', "toast('Tez orada qo‘shiladi ✨')", 'soon')}
+    </div>`, true);
+  FX.revealQuote && FX.revealQuote($app);
+}
+
+let PICK = null;
+function customBook(form) {
+  const title = form.title.value.trim(), author = form.author.value.trim();
+  if (title.length < 2) return toast('Kitob nomini yozing');
+  PICK = { title, author }; location.hash = '#setup';
+}
+function pickBook(i) { PICK = BOOKS[i]; location.hash = '#setup'; }
+
+function books() {
+  setTab('books');
+  const counts = {}; hist().forEach(a => { counts[a.title] = (counts[a.title] || 0) + 1; });
+  const group = cat => BOOKS.map((b, i) => [b, i]).filter(([b]) => b.cat === cat).map(([b, i]) => `
+    <div class="item">
+      ${FX.cover(b.title, b.author)}
+      <div class="grow"><div class="t">${esc(b.title)}</div>
+        <div class="s">${esc(b.author)}${counts[b.title] ? ` · siz ${counts[b.title]} marta yechgansiz` : ''}</div></div>
+      <button class="btn" style="min-height:40px;padding:0 12px" onclick="pickBook(${i})">TEST</button>
+    </div>`).join('');
+  render(`
+    <form class="parch" onsubmit="event.preventDefault(); customBook(this)" style="display:flex;flex-direction:column;gap:10px">${corners}
+      <div class="ribbon">ISTALGAN KITOB</div>
+      <label class="q" for="ctitle" style="font-size:18px;margin-top:4px">Qaysi kitobni o‘qidingiz?</label>
+      <input class="field" id="ctitle" name="title" maxlength="120" placeholder="Masalan: Atom odatlar" autocomplete="off" style="letter-spacing:0">
+      <input class="field" name="author" maxlength="80" placeholder="Muallif (ixtiyoriy): Jeyms Klir" autocomplete="off" style="letter-spacing:0" aria-label="Muallif">
+      <button class="btn wide">DAVOM ETISH</button>
+    </form>
+    <h2 class="title">Yoki ro‘yxatdan tanlang</h2>
+    <div class="label">O‘ZBEK ADABIYOTI</div><div class="list">${group('uz')}</div>
+    <div class="label">JAHON ADABIYOTI</div><div class="list">${group('jahon')}</div>`);
+}
+
+function setup() {
+  setTab('books');
+  if (!PICK) { location.hash = '#books'; return; }
+  const b = PICK, st = store.get('ks_last', { level: 'orta', count: 10 });
+  const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, t]) =>
+    `<button type="button" data-v="${v}" class="${st[key] == v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  render(`
+    ${backBtn('#books')}
+    <section class="parch">${corners}<div class="ribbon">YANGI TEST</div>${FX.cover(b.title, b.author, 'lg')}</section>
+    <div class="label">QIYINLIK DARAJASI</div>
+    ${seg('level', Object.entries(LEVELS))}
+    <div style="color:var(--muted);font-size:14px;font-style:italic">Har to‘g‘ri javob: oson 1, o‘rta 2, qiyin 3 ball. Tez javob uchun +1 bonus.</div>
+    <div class="label">SAVOLLAR SONI</div>
+    ${seg('count', [[5, '5'], [10, '10'], [15, '15'], [20, '20']])}
+    <button class="btn wide" id="go">TESTNI BOSHLASH</button>`);
+  $app.querySelectorAll('.seg').forEach(s => s.addEventListener('click', e => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    st[s.dataset.key] = btn.dataset.v; FX.buzz('select');
+    s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
+  }));
+  const start = async () => {
+    store.set('ks_last', st);
+    if (!getKey()) return aiErrorScreen(new AIError('NO_KEY'));
+    loading('Sehrli savollar tayyorlanmoqda…', true);
+    try { startQuiz(b, st.level, await makeQuestions(b, st.level, +st.count)); }
+    catch (e) { aiErrorScreen(e, start); }
+  };
+  document.getElementById('go').onclick = start;
+}
+
+/* ---------- quiz ---------- */
+let QUIZ = null;
+function startQuiz(book, level, qs) {
+  FX.music.stop(); FX.bgm.stop();
+  QUIZ = { book, level, qs, i: 0, right: 0, score: 0, log: [], warnings: 0, timer: null, answered: false };
+  setTab('quiz'); showQuestion();
+}
+function showQuestion() {
+  const q = QUIZ.qs[QUIZ.i]; QUIZ.answered = false;
+  render(`
+    <div class="top"><span class="label">SAVOL ${QUIZ.i + 1} / ${QUIZ.qs.length}</span><span class="pts" id="sec">${SECONDS}s</span></div>
+    <div class="timer"><i id="bar"></i></div>
+    <section class="parch">${corners}<div class="q">${esc(q.q)}</div></section>
+    <div class="opts">${q.options.map((o, i) => `<button class="opt" data-i="${i}" style="--i:${i}">${esc(o)}</button>`).join('')}</div>
+    <div id="after"></div>`);
+  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => answer(+b.dataset.i));
+  FX.play('page');
+  const t0 = performance.now(), total = SECONDS * 1000;
+  QUIZ.t0 = t0; clearInterval(QUIZ.timer);
+  QUIZ.timer = setInterval(() => {
+    const left = Math.max(0, total - (performance.now() - t0));
+    const bar = document.getElementById('bar'), sec = document.getElementById('sec');
+    if (bar) bar.style.transform = `scaleX(${left / total})`;
+    const secs = Math.ceil(left / 1000);
+    if (sec && sec.textContent !== secs + 's') { sec.textContent = secs + 's'; if (secs <= 5 && secs > 0) FX.play('tick'); }
+    if (left <= 0) answer(-1);
+  }, 100);
+}
+function answer(choice) {
+  if (!QUIZ || QUIZ.answered) return;
+  QUIZ.answered = true; clearInterval(QUIZ.timer);
+  const q = QUIZ.qs[QUIZ.i], elapsed = (performance.now() - QUIZ.t0) / 1000;
+  const ok = choice === q.answer, pts = ok ? POINTS[QUIZ.level] + (elapsed <= SECONDS / 2 ? 1 : 0) : 0;
+  QUIZ.right += ok; QUIZ.score += pts;
+  QUIZ.log.push({ q: q.q, ok, right: q.options[q.answer] });
+  FX.play(ok ? 'correct' : 'wrong'); FX.buzz(ok ? 'success' : 'error');
+  $app.querySelectorAll('.opt').forEach(b => {
+    const i = +b.dataset.i; b.disabled = true;
+    if (i === q.answer) { b.classList.add('right'); if (ok) FX.sparkle(b); } else if (i === choice) b.classList.add('wrong');
+  });
+  const last = QUIZ.i + 1 >= QUIZ.qs.length;
+  document.getElementById('after').innerHTML = `
+    <p class="explain">${choice === -1 ? '⌛ Vaqt tugadi. ' : ok ? `✨ To‘g‘ri! +${pts} ball. ` : 'Afsus, noto‘g‘ri. '}${esc(q.explanation)}</p>
+    <button class="btn wide" id="next">${last ? 'NATIJANI KO‘RISH' : 'KEYINGI SAVOL'}</button>`;
+  document.getElementById('next').onclick = () => last ? finish() : (QUIZ.i++, showQuestion());
+}
+
+async function finish() {
+  const Q = QUIZ; QUIZ = null;
+  const total = Q.qs.length, [grade, emoji] = gradeOf(Q.right, total);
+  loading('Natijangiz tahlil qilinmoqda…');
+  let feedback = '';
+  try { feedback = (await ask(FEEDBACK(Q.book.title, Q.book.author, Q.right, total, Q.log.filter(x => !x.ok)), 800)).trim(); } catch (e) {}
+  const rec = { title: Q.book.title, author: Q.book.author, level: Q.level, right: Q.right, total, score: Q.score, grade, emoji, feedback, at: Date.now() };
+  store.set('ks_hist', [rec, ...hist()].slice(0, 100));
+  showResult(rec, true);
+}
+
+function showResult(r, fresh) {
+  FX.music.stop(); FX.bgm.play();
+  setTab('results');
+  render(`
+    ${fresh ? '' : backBtn('#results')}
+    <section class="parch center">${corners}<div class="ribbon">NATIJA</div>
+      <div style="font-size:72px;line-height:1;margin-top:10px" role="img" aria-label="Baho stikeri"><span class="emoji-pop">${r.emoji}</span></div>
+      <div class="big" style="margin-top:6px"><span id="gradeNum">${fresh ? 0 : r.grade}</span><span style="font-size:24px">/10</span></div>
+      <div class="quote-by" style="margin-top:0">«${esc(r.title)}»ni tushunish darajasi</div>
+      <p class="q" style="font-size:17px;margin:12px 0 0">${r.right} / ${r.total} to‘g‘ri · ${r.score} ball · ${LEVELS[r.level]}</p>
+    </section>
+    ${r.feedback ? `<section class="item" style="display:block"><div class="label" style="margin-bottom:6px">📖 NIMANI QAYTA O‘QISH KERAK</div><div style="line-height:1.45">${esc(r.feedback)}</div></section>` : ''}
+    <button class="btn wide" id="shareRes">NATIJANI ULASHISH</button>
+    <button class="btn wide ghost" onclick="PICK={title:${esc(JSON.stringify(r.title))},author:${esc(JSON.stringify(r.author || ''))}};location.hash='#setup'">YANA BIR BOR YECHISH</button>
+    <button class="btn wide ghost" onclick="location.hash='#home'">BOSH SAHIFA</button>`);
+  if (fresh) {
+    FX.play('finish'); FX.buzz('success');
+    FX.countUp(document.getElementById('gradeNum'), r.grade);
+    if (r.grade >= 6) setTimeout(() => FX.confetti(), 250);
+  }
+  document.getElementById('shareRes').onclick = async () => {
+    const text = `📚 Men «${r.title}» kitobini ${r.grade}/10 ga tushundim ${r.emoji}\nSen-chi? Kitob Sehri’da sinab ko‘r: ${location.origin}`;
+    try { await navigator.clipboard.writeText(text); toast('Natija nusxalandi — xohlagan joyingizga joylang'); }
+    catch (e) { window.open(`https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(text)}`, '_blank'); }
+  };
+}
+
+function results() {
+  setTab('results');
+  const h = hist();
+  render(`
+    <h1 class="title">Natijalarim</h1>
+    <div class="list">${h.map((a, i) => `
+      <button class="item" style="text-align:left;color:inherit" onclick="showResult(hist()[${i}])">
+        ${FX.cover(a.title, a.author)}
+        <div class="grow"><div class="t">${esc(a.title)}</div>
+          <div class="s">${LEVELS[a.level]} · ${a.right}/${a.total} to‘g‘ri · ${new Date(a.at).toLocaleDateString('uz-UZ')}</div></div>
+        <span class="pts">${a.emoji} ${a.grade}/10</span></button>`).join('') || '<p class="empty">Hali test yechmadingiz. Birinchi kitobni tanlang!</p>'}</div>
+    ${h.length ? '' : `<button class="btn wide" onclick="location.hash='#books'">TEST YECHISH</button>`}`);
+}
+
+function settings() {
+  setTab('settings');
+  const key = getKey(), name = store.get('ks_name', '');
+  render(`
+    <h1 class="title">Sozlamalar</h1>
+    <form class="parch" id="keyForm" style="display:flex;flex-direction:column;gap:10px">${corners}
+      <div class="ribbon">BEPUL AI KALIT</div>
+      <p class="q" style="font-size:17px;margin:6px 0 0">Savollarni Google Gemini tuzadi. Kalit bepul va faqat shu brauzerda saqlanadi.</p>
+      <ol style="margin:0;padding-left:20px;line-height:1.5;color:var(--brown)">
+        <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#7a4a12;text-decoration:underline">aistudio.google.com/apikey</a> saytiga Google akkauntingiz bilan kiring</li>
+        <li><b>Create API key</b> tugmasini bosing va kalitni nusxalang</li>
+        <li>Pastdagi maydonga joylashtiring va <b>Saqlash</b>ni bosing</li>
+      </ol>
+      <label class="label" for="gkey" style="color:#7a5522">GEMINI API KALIT</label>
+      <div class="row">
+        <input class="field" id="gkey" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${key ? 'Kalit saqlangan ✓' : 'Kalitni shu yerga joylashtiring'}" style="letter-spacing:0">
+        <button type="button" class="btn ghost paste" id="pasteKey" aria-label="Nusxalangan kalitni qo‘yish">QO‘YISH</button>
+      </div>
+      <div class="row">
+        <button class="btn" style="flex:1">SAQLASH</button>
+        ${key ? '<button type="button" class="btn ghost" id="delKey" style="color:#7a1f1a;border-color:#a8823e">O‘CHIRISH</button>' : ''}
+      </div>
+    </form>
+    <div class="label">ISMINGIZ</div>
+    <form class="row" id="nameForm"><input class="field" name="name" maxlength="40" value="${esc(name)}" placeholder="Ismingiz" style="letter-spacing:0" aria-label="Ismingiz"><button class="btn">OK</button></form>
+    <button class="btn wide ghost" onclick="toggleSound(); settings()">OVOZ: ${FX.muted ? 'O‘CHIQ' : 'YONIQ'}</button>
+    <p class="explain" style="font-size:14px">Kalitingiz hech qayerga yuborilmaydi — faqat Google’ga savol tuzish uchun ishlatiladi. Natijalaringiz ham shu qurilmada saqlanadi.</p>`);
+  document.getElementById('keyForm').onsubmit = async e => {
+    e.preventDefault();
+    const v = e.target.key.value.trim();
+    if (!v) return toast(key ? 'Kalit allaqachon saqlangan' : 'Kalitni joylashtiring');
+    store.set('ks_key', v);
+    toast('Kalit tekshirilmoqda…');
+    try {
+      await ask('Faqat "ok" deb javob ber.', 20);
+      const joke = KEY_JOKES[Math.floor(Math.random() * KEY_JOKES.length)];
+      toast('✅ Kalit ishlayapti! ' + joke); FX.play('finish'); FX.confetti(60);
+      setTimeout(() => { location.hash = '#books'; }, 2200);
+    }
+    catch (err) {
+      if (err.message === 'BAD_KEY') { store.del('ks_key'); toast('Bu kalit qulfga tushmadi 🙈 To‘liq nusxalab, qayta qo‘ying.'); FX.play('wrong'); settings(); }
+      else { toast('Kalit saqlandi. ' + (err.message || '')); location.hash = '#books'; }
+    }
+  };
+  document.getElementById('pasteKey').onclick = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (!t) return toast('Buferda hech narsa yo‘q — avval kalitni nusxalang');
+      document.getElementById('gkey').value = t;
+      toast('Kalit qo‘yildi, tekshiryapmiz… 🔮');
+      document.getElementById('keyForm').requestSubmit();
+    } catch (e) { document.getElementById('gkey').focus(); toast('Brauzer ruxsat bermadi — maydonni bosib turib «Qo‘yish»ni tanlang'); }
+  };
+  const del = document.getElementById('delKey');
+  if (del) del.onclick = () => { store.del('ks_key'); toast('Kalit o‘chirildi'); settings(); };
+  document.getElementById('nameForm').onsubmit = e => { e.preventDefault(); store.set('ks_name', e.target.name.value.trim()); toast('Saqlandi'); };
+}
+
+/* ---------- router ---------- */
+function route() {
+  if (QUIZ) return;
+  FX.music.stop(); FX.bgm.play();
+  const h = location.hash.slice(1) || 'home';
+  FX.play('page');
+  ({ books, setup, results, settings }[h] || home)();
+}
+window.addEventListener('beforeunload', e => { if (QUIZ) { e.preventDefault(); e.returnValue = ''; } });
+FX.init();
+window.addEventListener('hashchange', route);
+route();
