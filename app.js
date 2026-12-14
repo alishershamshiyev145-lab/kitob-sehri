@@ -181,54 +181,87 @@ const FOOTER = `<footer class="credit">
 const KEY_JOKES = ['Sehrli kalit eshikni ochdi — kutubxonachi hatto qo‘rqib ketdi 😄', 'Boyo‘g‘li kalitni tekshirib, «zo‘r!» dedi 🦉',
   'Endi savollar sizdan qo‘rqadi 😎', 'Kalit tishlari joyida, qulf xursand 🗝️', 'Gemini salom aytdi va choy qo‘ydi ☕'];
 const FUNNY = {
-  quiz: ['Kutubxonachi chang bosgan javonlardan kitobingizni qidiryapti…', 'Boyo‘g‘li savollarni xatga o‘rab, yo‘lga chiqdi 🦉',
-    'Sehrli pat o‘zi yozyapti — faqat siyohi tugab qolmasa bo‘ldi…', 'Sahifalar «meni ham so‘ra!» deb talashib qolishdi 📖',
-    'Shamni o‘chirmang, savollar qorong‘ida adashib qoladi 🕯️', 'Muallifning o‘zidan maslahat so‘radik… hali javob bermadi',
-    'Oson savollarni qiyinlashtirib, qiyinlarini… yana qiyinlashtiryapmiz 😏', 'Ko‘zoynagingizni taqing — sehr boshlanmoqda 🔮',
-    'Varaqlarni sanab bo‘lgach, nafasimizni rostlayapmiz…', 'Javoblarni ko‘chirib olishga urinmang, pat hammasini ko‘rib turibdi 👀'],
-  result: ['Ballaringizni oltin tarozida tortyapmiz ⚖️', 'Sehrgar natijangizni qadimiy daftarga yozyapti…',
-    'Konfetti tayyorlanmoqda… ehtimol 🎉', 'Boyo‘g‘li baholarni tekshirib chiqyapti 🦉', 'Muallif natijangizni eshitib, ko‘zoynagini to‘g‘rilab qo‘ydi'],
+  quiz: ['Kutubxonachi chang bosgan javonlardan kitobingizni qidiryapti…', 'Boyo‘g‘li savollarni xatga o‘rab, yo‘lga chiqdi',
+    'Sehrli pat o‘zi yozyapti — faqat siyohi tugab qolmasa bo‘ldi…', 'Sahifalar «meni ham so‘ra!» deb talashib qolishdi',
+    'Shamni o‘chirmang, savollar qorong‘ida adashib qoladi', 'Muallifning o‘zidan maslahat so‘radik… hali javob bermadi',
+    'Oson savollarni qiyinlashtirib, qiyinlarini… yana qiyinlashtiryapmiz', 'Ko‘zoynagingizni taqing — sehr boshlanmoqda',
+    'Varaqlarni sanab bo‘lgach, nafasimizni rostlayapmiz…', 'Javoblarni ko‘chirib olishga urinmang, pat hammasini ko‘rib turibdi'],
+  result: ['Ballaringizni oltin tarozida tortyapmiz', 'Sehrgar natijangizni qadimiy daftarga yozyapti…',
+    'Konfetti tayyorlanmoqda… ehtimol', 'Boyo‘g‘li baholarni tekshirib chiqyapti', 'Muallif natijangizni eshitib, ko‘zoynagini to‘g‘rilab qo‘ydi'],
 };
 let funnyT = null;
 /* an old parchment with a quill writing lines of ink, drawn in SVG; lines are random "handwriting" scribbles */
+/* ---------- waiting screen: a quill really writes a short letter in script on burnt-edged parchment ---------- */
+const LETTERS = {
+  quiz: ['Aziz kitobxon,', 'kitobingiz sahifalaridan', 'eng sehrli savollarni', 'saralab yozmoqdamiz…', '— Kutubxonachi'],
+  result: ['Javoblaringiz', 'oltin tarozida', 'birma-bir tortilmoqda,', 'natija tayyor bo’lmoqda…', '— Boyo’g’li pochtasi'],
+};
+function QUILL_SCENE(kind) {
+  const L = LETTERS[kind] || LETTERS.quiz;
+  const lines = L.map((t, i) => `<g class="ln"><clipPath id="lc${i}"><rect class="lcr" x="40" y="${50 + i * 34 - 34}" width="0" height="46"/></clipPath>
+      <text class="hand${i === L.length - 1 ? ' sign' : ''}" x="${i === L.length - 1 ? 330 : 46}" y="${50 + i * 34}" ${i === L.length - 1 ? 'text-anchor="end"' : ''} clip-path="url(#lc${i})">${esc(t)}</text></g>`).join('');
+  return `<div class="quill-scene" aria-hidden="true"><svg viewBox="0 0 380 240">
+    <defs>
+      <filter id="burn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="7"/><feDisplacementMap in="SourceGraphic" scale="9"/></filter>
+      <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="2" result="n"/><feColorMatrix in="n" values="0 0 0 0 .45 0 0 0 0 .32 0 0 0 0 .15 0 0 0 .18 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+      <radialGradient id="pg" cx=".42" cy=".38" r=".8"><stop offset="0" stop-color="#fbf0d2"/><stop offset=".55" stop-color="#ecd7a4"/><stop offset=".85" stop-color="#c99f5c"/><stop offset="1" stop-color="#7a4f1e"/></radialGradient>
+      <radialGradient id="ink" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1a0f05"/><stop offset=".7" stop-color="#2b1a0b"/><stop offset="1" stop-color="#2b1a0b" stop-opacity="0"/></radialGradient>
+      <linearGradient id="feather" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset=".6" stop-color="#efe3c8"/><stop offset="1" stop-color="#c9b48a"/></linearGradient>
+      <linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#1b2433"/><stop offset=".35" stop-color="#3b4a63"/><stop offset=".5" stop-color="#9fb2cf" stop-opacity=".7"/><stop offset=".65" stop-color="#2c3850"/><stop offset="1" stop-color="#121822"/></linearGradient>
+    </defs>
+    <g filter="url(#burn)"><rect x="14" y="12" width="352" height="214" rx="6" fill="#3a200b"/><rect x="18" y="16" width="344" height="206" rx="5" fill="url(#pg)"/></g>
+    <rect x="18" y="16" width="344" height="206" fill="#000" filter="url(#paper)" opacity=".9"/>
+    <g stroke="#8a6a32" stroke-opacity=".16">${[0, 1, 2, 3, 4].map(i => `<line x1="40" x2="340" y1="${54 + i * 34}" y2="${54 + i * 34}"/>`).join('')}</g>
+    <ellipse cx="318" cy="70" rx="10" ry="7" fill="url(#ink)" opacity=".55"/><circle cx="332" cy="80" r="1.8" fill="#2b1a0b" opacity=".5"/>
+    ${lines}
+    <g transform="translate(24 176)"><ellipse cx="22" cy="40" rx="24" ry="5" fill="#000" opacity=".35"/>
+      <path d="M4 14 Q4 40 22 40 Q40 40 40 14 Z" fill="url(#glass)"/><rect x="10" y="6" width="24" height="9" rx="2" fill="#b8863b"/><ellipse cx="22" cy="6" rx="12" ry="3" fill="#1a0f05"/></g>
+    <g class="quill"><g transform="rotate(-32) translate(-3 -96)">
+      <path d="M0 96 L3 72 C-16 52 -10 14 22 0 C18 22 20 46 8 70 Z" fill="url(#feather)" stroke="#a8946c" stroke-width=".8"/>
+      <path d="M3 72 C10 48 15 24 22 0" fill="none" stroke="#8a7a5a" stroke-width="1"/>
+      ${[0, 1, 2, 3, 4, 5].map(k => `<path d="M${5 + k * 2.4} ${64 - k * 10} l${-9 + k} ${-6}" stroke="#bfae88" stroke-width=".6"/>`).join('')}
+      <path d="M0 96 L3 72" stroke="#1a0f05" stroke-width="2.2" stroke-linecap="round"/></g></g>
+    <circle cx="336" cy="196" r="13" fill="#8e2a22"/><circle cx="336" cy="196" r="8.5" fill="none" stroke="#5a1410" stroke-width="1.2"/>
+    <text x="336" y="200" text-anchor="middle" font-family="Almendra,serif" font-size="11" fill="#f1c9a0" opacity=".85">K</text>
+  </svg></div>`;
+}
 function animateQuill() {
   const svg = document.querySelector('.quill-scene svg'); if (!svg) return;
-  const inks = [...svg.querySelectorAll('.ink')], quill = svg.querySelector('.quill');
-  const lens = inks.map(p => p.getTotalLength());
-  inks.forEach((p, k) => { p.style.strokeDasharray = lens[k]; p.style.strokeDashoffset = lens[k]; });
-  const per = 1700, total = per * inks.length + 1400; let t0 = performance.now();
-  (function frame(t) {
-    if (!document.body.contains(svg)) return;
-    let e = Math.max(0, t - t0); if (e > total) { t0 = t; e = 0; inks.forEach((p, k) => p.style.strokeDashoffset = lens[k]); }
-    const li = Math.min(inks.length - 1, Math.floor(e / per)), k = Math.min(1, (e - li * per) / (per * .92));
-    inks.forEach((p, j) => { if (j < li) p.style.strokeDashoffset = 0; });
-    if (e < per * inks.length) {
-      inks[li].style.strokeDashoffset = lens[li] * (1 - k);
-      const pt = inks[li].getPointAtLength(lens[li] * k);
-      quill.setAttribute('transform', `translate(${pt.x} ${pt.y + Math.sin(t / 45) * .8})`);
-    } else quill.setAttribute('transform', `translate(${236} ${150})`);
-    requestAnimationFrame(frame);
-  })(t0);
-}
-function QUILL_SCENE() {
-  const lines = [0, 1, 2, 3, 4].map(i => {
-    const y = 38 + i * 22, x0 = 34, x1 = i === 4 ? 150 : 232;
-    let d = `M${x0} ${y}`, x = x0;
-    while (x < x1) { const w = 5 + Math.random() * 7, h = 4 + Math.random() * 7; d += ` q${w / 2} ${-h} ${w} 0 q${w / 3} ${h * .7} ${w * .8} ${Math.random() * 2 - 1}`; x += w * 1.8; if (Math.random() < .18) { d += ` m${6 + Math.random() * 4} 0`; x += 8; } }
-    return `<path class="ink" style="--i:${i}" pathLength="1" d="${d}"/>`;
-  }).join('');
-  return `<div class="quill-scene" aria-hidden="true"><svg viewBox="0 0 270 170">
-    <defs><filter id="rough"><feTurbulence baseFrequency=".04" numOctaves="3" seed="3"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
-      <radialGradient id="pg" cx=".45" cy=".4" r=".75"><stop offset="0" stop-color="#f6e7c1"/><stop offset=".7" stop-color="#e2c78f"/><stop offset="1" stop-color="#b48a4c"/></radialGradient></defs>
-    <g filter="url(#rough)"><rect x="12" y="10" width="246" height="150" rx="4" fill="url(#pg)"/></g>
-    <rect x="12" y="10" width="246" height="150" rx="4" fill="none" stroke="#8a6a32" stroke-opacity=".35"/>
-    <circle cx="230" cy="140" r="9" fill="#8e2a22" opacity=".85"/><circle cx="230" cy="140" r="5" fill="none" stroke="#5a1410" stroke-width="1"/>
-    <g fill="none" stroke="#2b1a0b" stroke-width="1.5" stroke-linecap="round">${lines}</g>
-    <g class="quill"><g transform="translate(-2 -58) rotate(-28 0 58)">
-      <path d="M0 58 L3 40 C-6 26 -2 8 14 0 C12 14 12 30 4 42 Z" fill="#f3ead6" stroke="#9b8a6a" stroke-width=".8"/>
-      <path d="M3 40 C6 26 9 14 14 0" fill="none" stroke="#8a7a5a" stroke-width=".8"/>
-      <path d="M0 58 L3 40" stroke="#2b1a0b" stroke-width="1.6"/></g></g>
-  </svg></div>`;
+  const texts = [...svg.querySelectorAll('.hand')], rects = [...svg.querySelectorAll('.lcr')], quill = svg.querySelector('.quill');
+  const go = () => {
+    const W = texts.map(t => { try { return t.getComputedTextLength(); } catch (e) { return 200; } });
+    const X0 = texts.map((t, i) => t.classList.contains('sign') ? 330 - W[i] : 46);
+    rects.forEach((r, i) => { r.setAttribute('x', X0[i] - 4); });
+    const speed = .11, gap = 420, dip = 900;                     // px per ms; pause between lines; inkwell dip
+    const starts = []; let acc = 600;
+    W.forEach((w, i) => { starts.push(acc); acc += w / speed + gap + (i === 1 || i === 3 ? dip : 0); });
+    const total = acc + 2600; let t0 = performance.now();
+    const ink = { x: 46, y: 182 };
+    (function frame(t) {
+      if (!document.body.contains(svg)) return;
+      let e = Math.max(0, t - t0); if (e > total) { t0 = t; e = 0; }
+      let px = ink.x, py = ink.y, writing = false;
+      for (let i = 0; i < W.length; i++) {
+        const k = Math.min(1, Math.max(0, (e - starts[i]) / (W[i] / speed)));
+        rects[i].setAttribute('width', k > 0 ? W[i] * k + 6 : 0);
+        const y = 50 + i * 34;
+        if (e >= starts[i] && k < 1) { px = X0[i] + W[i] * k; py = y - 4 + Math.sin(e / 38) * 3.2; writing = true; }
+        else if (k >= 1 && (i === W.length - 1 || e < starts[i + 1])) {
+          // travelling to the next line (or back to the inkwell)
+          const next = i + 1 < W.length ? { x: X0[i + 1], y: 50 + (i + 1) * 34 } : ink;
+          const segEnd = i + 1 < W.length ? starts[i + 1] : total - 1800, segStart = starts[i] + W[i] / speed;
+          const f = Math.min(1, (e - segStart) / Math.max(1, segEnd - segStart)), ease = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+          const dipping = (i === 1 || i === 3) && f < .6;
+          const tx = dipping ? ink.x : next.x, ty = dipping ? ink.y : next.y;
+          px = X0[i] + W[i] + (tx - X0[i] - W[i]) * ease; py = y + (ty - y) * ease - Math.sin(ease * Math.PI) * 18;
+        }
+      }
+      if (e > total - 1800) { const f = (e - (total - 1800)) / 1800; svg.style.opacity = 1 - Math.max(0, f - .6) * 2.5; } else svg.style.opacity = 1;
+      quill.setAttribute('transform', `translate(${px} ${py}) rotate(${writing ? Math.sin(e / 90) * 2 : 0})`);
+      requestAnimationFrame(frame);
+    })(t0);
+  };
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(go);
 }
 function render(html, footer) {
   clearInterval(funnyT);
@@ -239,13 +272,13 @@ function render(html, footer) {
 function loading(text, music, kind = music ? 'quiz' : 'result') {
   FX.bgm.stop(); if (music) FX.music.start(); else FX.music.stop();
   const lines = FUNNY[kind].slice().sort(() => Math.random() - .5);
-  render(`${QUILL_SCENE()}
-    <p class="center wait-title">${esc(text)}</p>
-    <p class="center funny" id="funny">${esc(lines[0])}</p>`, true);
+  render(`${QUILL_SCENE(kind)}
+    <h2 class="center wait-title"><span class="wt-orn">❦</span>${esc(text)}<span class="wt-orn r">❦</span></h2>
+    <div class="scroll" id="funnyBox"><span class="knob l"></span><span class="knob r"></span><p class="funny" id="funny">${esc(lines[0])}</p></div>`, true);
   animateQuill();
   let i = 0;
-  funnyT = setInterval(() => { const el = document.getElementById('funny'); if (!el) return clearInterval(funnyT);
-    el.classList.add('out'); setTimeout(() => { el.textContent = lines[++i % lines.length]; el.classList.remove('out'); }, 450); }, 3400);
+  funnyT = setInterval(() => { const box = document.getElementById('funnyBox'), el = document.getElementById('funny'); if (!el) return clearInterval(funnyT);
+    box.classList.add('roll'); setTimeout(() => { el.textContent = lines[++i % lines.length]; box.classList.remove('roll'); }, 520); }, 3800);
 }
 function setTab(name) {
   document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === name));
@@ -431,6 +464,28 @@ function aiErrorScreen(e, retry) {
   }
 }
 
+/* house-points style score: a small glass column that fills with rubies, gold caps, number on a banner */
+function pointsGlass(score) {
+  const n = Math.min(26, Math.round(Math.sqrt(score) * 2.2));
+  let gems = '';
+  for (let k = 0; k < n; k++) { const row = Math.floor(k / 4), col = k % 4; gems += `<circle cx="${15 + col * 6 + (row % 2) * 3}" cy="${78 - row * 5}" r="2.8" fill="url(#ruby)"/>`; }
+  return `<div class="points" aria-label="Jami ball: ${score}">
+    <svg viewBox="0 0 48 96" aria-hidden="true">
+      <defs><radialGradient id="ruby" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#ffb3a6"/><stop offset=".35" stop-color="#e0283a"/><stop offset="1" stop-color="#6a0612"/></radialGradient>
+        <linearGradient id="pGold" x1="0" x2="1"><stop offset="0" stop-color="#7a5522"/><stop offset=".5" stop-color="#ffe9a8"/><stop offset="1" stop-color="#7a5522"/></linearGradient>
+        <linearGradient id="pGlass" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".3" stop-color="#fff" stop-opacity=".05"/><stop offset=".75" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>
+        <clipPath id="pClip"><path d="M10 14h28v28c0 6-8 8-8 12s8 6 8 12v18H10V66c0-6 8-8 8-12s-8-6-8-12z"/></clipPath></defs>
+      <path d="M10 14h28v28c0 6-8 8-8 12s8 6 8 12v18H10V66c0-6 8-8 8-12s-8-6-8-12z" fill="rgba(20,10,4,.55)"/>
+      <g clip-path="url(#pClip)">${gems}<circle class="fall" cx="24" cy="40" r="2.4" fill="url(#ruby)"/>
+        <circle cx="16" cy="22" r="2.4" fill="url(#ruby)"/><circle cx="22" cy="20" r="2.4" fill="url(#ruby)"/><circle cx="28" cy="22" r="2.4" fill="url(#ruby)"/><circle cx="34" cy="20" r="2.4" fill="url(#ruby)"/></g>
+      <path d="M10 14h28v28c0 6-8 8-8 12s8 6 8 12v18H10V66c0-6 8-8 8-12s-8-6-8-12z" fill="url(#pGlass)" stroke="rgba(255,240,210,.55)" stroke-width=".8"/>
+      <rect x="5" y="6" width="38" height="8" rx="2" fill="url(#pGold)"/><rect x="5" y="84" width="38" height="8" rx="2" fill="url(#pGold)"/>
+      <circle cx="24" cy="4" r="3" fill="url(#pGold)"/>
+    </svg>
+    <div class="points-num"><b>${score}</b><small>ball</small></div>
+  </div>`;
+}
+
 /* ---------- screens ---------- */
 function home() {
   setTab('home');
@@ -442,12 +497,7 @@ function home() {
       <div><h1 class="brand">Kitob Sehri</h1><div class="hello">${name ? `Assalomu alaykum, ${esc(name)}` : 'O‘qigan kitobingizni sinab ko‘ring'}</div></div>
       <div style="display:flex;align-items:center;gap:10px">
         <button class="icon-btn" aria-label="Ovozni yoqish yoki o‘chirish" onclick="toggleSound(this)">${svg(ICON_SOUND(!FX.muted))}</button>
-        <div class="crest" aria-label="Jami ball: ${score}">
-          <svg class="crest-ring" viewBox="0 0 100 100" aria-hidden="true"><defs><path id="cr" d="M50 50m-40 0a40 40 0 1 1 80 0a40 40 0 1 1 -80 0"/></defs>
-            <text><textPath href="#cr">✦ SEHR ✦ BILIM ✦ KITOB ✦ SEHR ✦ BILIM ✦ KITOB </textPath></text></svg>
-          <div class="crest-core"><b class="count" data-to="${score}">${score}</b><small>BALL</small></div>
-          <span class="crest-star" aria-hidden="true"><svg><use href="#spark"/></svg></span>
-        </div>
+        ${pointsGlass(score)}
       </div>
     </div>
     <div class="divider" aria-hidden="true"></div>
@@ -489,7 +539,7 @@ function books() {
       ${FX.cover(b.title, b.author)}
       <div class="grow"><div class="t">${esc(b.title)}</div>
         <div class="s">${esc(b.author)}${counts[b.title] ? ` · siz ${counts[b.title]} marta yechgansiz` : ''}</div></div>
-      <button class="btn" style="min-height:40px;padding:0 12px" onclick="pickBook(${i})">TEST</button>
+      <button class="seal-btn" onclick="pickBook(${i})" aria-label="Test boshlash"><span>Test</span></button>
     </div>`).join('');
   render(`
     <form class="parch" onsubmit="event.preventDefault(); customBook(this)" style="display:flex;flex-direction:column;gap:10px">${corners}

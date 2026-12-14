@@ -313,7 +313,7 @@ const FX = (() => {
     return {
       start() {
         if (muted) return;
-        if (!el) { el = new Audio('music.mp3'); el.loop = true; el.preload = 'auto'; route(el); }
+        if (!el) { el = new Audio('music.mp3'); el.loop = true; el.preload = 'auto'; }
         el.volume = 0; const p = el.play(); if (p && p.catch) p.catch(() => {});
         fade(0.55, 1500);
       },
@@ -326,7 +326,7 @@ const FX = (() => {
       fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); el.volume = from + (to - from) * k; if (k >= 1) { clearInterval(fadeT); done && done(); } }, 40); }
     function go() {
       if (!want || muted || !unlocked) return;
-      if (!el) { el = new Audio('bg.mp3'); el.loop = true; el.preload = 'auto'; el.volume = 0; route(el); }
+      if (!el) { el = new Audio('bg.mp3'); el.loop = true; el.preload = 'auto'; el.volume = 0; }
       if (el.paused) { el.volume = 0; const p = el.play(); if (p && p.catch) p.catch(() => {}); }
       fade(0.4, 3500);
     }
