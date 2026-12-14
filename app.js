@@ -175,7 +175,10 @@ function toast(msg) {
 const FOOTER = `<footer class="credit">
   <svg class="cf l" aria-hidden="true"><use href="#flour"/></svg><svg class="cf r" aria-hidden="true"><use href="#flour"/></svg>
   <div class="cr-by">Created by <b>Alisher Shamshiyev</b></div>
-  <div class="cr-tg">Savollar uchun: <a href="https://t.me/aiisherbro" target="_blank" rel="noopener">Tg: @aiisherbro</a></div>
+  <div class="cr-tg">Savollar uchun: <a class="tg" href="https://t.me/aiisherbro" target="_blank" rel="noopener" aria-label="Telegram: @aiisherbro">
+    <svg class="tg-emb" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="15.5" fill="none" stroke="currentColor" stroke-width=".6" stroke-dasharray="1.5 2"/>
+      <path d="M9 19.5 30 11l-4 19-6.5-5.2-3.4 3.4.4-5.2L27 14l-12.6 8.2z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>
+    <span>@aiisherbro</span></a></div>
   <div class="cr-img">Rasmlar: Wikimedia Commons, Open Library · Musiqa: Pixabay</div>
 </footer>`;
 const KEY_JOKES = ['Sehrli kalit eshikni ochdi — kutubxonachi hatto qo‘rqib ketdi 😄', 'Boyo‘g‘li kalitni tekshirib, «zo‘r!» dedi 🦉',
@@ -269,16 +272,17 @@ function render(html, footer) {
   FX.loadCovers($app);
   $app.querySelectorAll('.grid,.list').forEach(g => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12))));
 }
+const words = s => esc(s).split(' ').map((w, k) => `<span style="--k:${k}">${w}</span>`).join(' ');
 function loading(text, music, kind = music ? 'quiz' : 'result') {
   FX.bgm.stop(); if (music) FX.music.start(); else FX.music.stop();
   const lines = FUNNY[kind].slice().sort(() => Math.random() - .5);
   render(`${QUILL_SCENE(kind)}
     <h2 class="center wait-title"><span class="wt-orn">❦</span>${esc(text)}<span class="wt-orn r">❦</span></h2>
-    <div class="scroll" id="funnyBox"><span class="knob l"></span><span class="knob r"></span><p class="funny" id="funny">${esc(lines[0])}</p></div>`, true);
+    <p class="whisper" id="funny">${words(lines[0])}</p>`, true);
   animateQuill();
   let i = 0;
-  funnyT = setInterval(() => { const box = document.getElementById('funnyBox'), el = document.getElementById('funny'); if (!el) return clearInterval(funnyT);
-    box.classList.add('roll'); setTimeout(() => { el.textContent = lines[++i % lines.length]; box.classList.remove('roll'); }, 520); }, 3800);
+  funnyT = setInterval(() => { const el = document.getElementById('funny'); if (!el) return clearInterval(funnyT);
+    el.classList.add('out'); setTimeout(() => { el.innerHTML = words(lines[++i % lines.length]); el.classList.remove('out'); }, 600); }, 4200);
 }
 function setTab(name) {
   document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === name));
@@ -313,10 +317,21 @@ Talablar:
 Faqat JSON qaytar, boshqa hech narsa yozma:
 [{"q":"...","options":["...","...","...","..."],"answer":0,"explanation":"..."}]`;
 
-const FEEDBACK = (title, author, right, total, wrong) => `O‘quvchi «${title}»${author ? ` (${author})` : ''} kitobi bo‘yicha test yechdi: ${right}/${total} to‘g‘ri.
+const FEEDBACK = (title, author, right, total, log) => {
+  const wrong = log.filter(x => !x.ok), timeouts = log.filter(x => x.timeout).length;
+  const fastWrong = log.filter(x => !x.ok && !x.timeout && x.secs <= 4).length, avg = Math.round(log.reduce((s, x) => s + x.secs, 0) / Math.max(1, log.length));
+  return `Sen — eski sehrli kutubxonaning mehribon, lekin talabchan kutubxonachisisan. O‘quvchi «${title}»${author ? ` (${author})` : ''} kitobi bo‘yicha test yechdi: ${right}/${total} to‘g‘ri.
+O‘rtacha javob vaqti: ${avg} soniya. Vaqti tugab qolgan savollar: ${timeouts}. 4 soniyadan tez berib, xato chiqqan javoblar: ${fastWrong}.
 Xato qilgan savollari:
 ${wrong.map(w => `- ${w.q} (to‘g‘ri javob: ${w.right})`).join('\n') || '- yo‘q'}
-O‘zbek tilida (lotin) 2-3 qisqa jumla yoz: kitobni qanchalik tushungani haqida iliq baho va kitobning qaysi qism yoki mavzularini qayta o‘qishi kerakligini aniq ayt. Faqat ishonchli biladigan bo‘lim yoki mavzularni nomla. Hammasi to‘g‘ri bo‘lsa — maqtab, keyingi o‘qish uchun bitta o‘xshash kitob tavsiya qil. Faqat matnni yoz.`;
+
+O‘zbek tilida (lotin), 6-8 jumladan iborat do‘stona, hazilomuz «dakki» xat yoz:
+- Natijaga qarab ohangni tanla: yuqori bo‘lsa — chin dildan maqta, lekin dimog‘i ko‘tarilmasin deb hazillash; o‘rtacha bo‘lsa — yumshoq dakki ber; past bo‘lsa — kulgili tarzda koyi, ammo ruhlantir.
+- Agar tez javob berib xato qilgan bo‘lsa, «kutishga sabringiz yetmagan edi — endi kitobni oxirigacha o‘qib chiqing» degan ma’noda hazil qil. Vaqti tugagan bo‘lsa, shoshmaslik va diqqat haqida eslat.
+- Kitobning qaysi qism yoki mavzularini qayta o‘qishi kerakligini aniq ayt (faqat ishonchli biladiganlaringni nomla).
+- Hammasi to‘g‘ri bo‘lsa, keyingi o‘qish uchun bitta o‘xshash kitob tavsiya qil.
+- Haqorat qilma, iliq va samimiy bo‘l. Oxirida qisqa dalda so‘zi bilan tugat. Faqat xat matnini yoz, sarlavhasiz.`;
+};
 
 class AIError extends Error {}
 /* Free-tier quotas differ per model and per key. We ask Google which Flash models this key can use,
@@ -464,6 +479,60 @@ function aiErrorScreen(e, retry) {
   }
 }
 
+/* score medallion: a gold coin with the points; a white owl flies in, lands on it, blinks, then circles and flies away */
+const OWL = `<svg class="owl" viewBox="0 0 80 70" aria-hidden="true">
+  <defs><radialGradient id="owlB" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#eef0f2"/><stop offset="1" stop-color="#c9ccd2"/></radialGradient>
+    <radialGradient id="owlE" cx=".4" cy=".35" r=".6"><stop offset="0" stop-color="#fff6b0"/><stop offset=".55" stop-color="#f2c21b"/><stop offset="1" stop-color="#b07a05"/></radialGradient></defs>
+  <g class="wing wl"><path d="M28 34 C10 26 2 36 0 48 C8 42 14 44 20 48 C22 42 26 40 30 42 Z" fill="url(#owlB)" stroke="#aab0b8" stroke-width=".6"/>
+    <path d="M6 44l4-3M12 44l3-4M18 45l2-4" stroke="#9aa0a8" stroke-width=".7"/></g>
+  <g class="wing wr"><path d="M52 34 C70 26 78 36 80 48 C72 42 66 44 60 48 C58 42 54 40 50 42 Z" fill="url(#owlB)" stroke="#aab0b8" stroke-width=".6"/>
+    <path d="M74 44l-4-3M68 44l-3-4M62 45l-2-4" stroke="#9aa0a8" stroke-width=".7"/></g>
+  <ellipse cx="40" cy="46" rx="15" ry="18" fill="url(#owlB)" stroke="#b9bec5" stroke-width=".6"/>
+  <g fill="#7d838c" opacity=".7"><path d="M34 44l2 1-2 1zM44 48l2 1-2 1zM38 54l2 1-2 1zM46 42l2 1-2 1zM33 52l2 1-2 1z"/></g>
+  <g class="head"><ellipse cx="40" cy="27" rx="15" ry="13" fill="url(#owlB)" stroke="#b9bec5" stroke-width=".6"/>
+    <path d="M27 24c4-5 9-6 13-3 4-3 9-2 13 3" fill="none" stroke="#cfd3d8" stroke-width="1.2"/>
+    <g class="eyes"><circle cx="34" cy="27" r="5" fill="url(#owlE)"/><circle cx="46" cy="27" r="5" fill="url(#owlE)"/>
+      <circle cx="34.6" cy="27.4" r="2.3" fill="#120c04"/><circle cx="46.6" cy="27.4" r="2.3" fill="#120c04"/><circle cx="35.4" cy="26.2" r=".8" fill="#fff"/><circle cx="47.4" cy="26.2" r=".8" fill="#fff"/></g>
+    <g class="lids"><ellipse cx="34" cy="27" rx="5.4" ry="5.4" fill="#e9ecef"/><ellipse cx="46" cy="27" rx="5.4" ry="5.4" fill="#e9ecef"/></g>
+    <path d="M40 30l-2 3h4z" fill="#3b3226"/></g>
+  <path d="M35 63l-2 4M37 63v4M45 63l2 4M43 63v4" stroke="#3b3226" stroke-width="1.4" stroke-linecap="round"/>
+</svg>`;
+function medallion(score) {
+  return `<div class="medal-wrap" aria-label="Jami ball: ${score}">
+    <div class="medallion"><svg class="m-ring" viewBox="0 0 100 100" aria-hidden="true"><defs><path id="mr" d="M50 50m-38 0a38 38 0 1 1 76 0a38 38 0 1 1 -76 0"/></defs>
+      <text><textPath href="#mr">✦ KITOB ✦ SEHRI ✦ KITOB ✦ SEHRI ✦ KITOB ✦ SEHRI</textPath></text></svg>
+      <div class="m-core"><b>${score}</b><small>BALL</small></div></div>
+    <div class="owl-fly">${OWL}</div>
+  </div>`;
+}
+function owlShow() {
+  const fly = document.querySelector('.owl-fly'); if (!fly || matchMedia('(prefers-reduced-motion: reduce)').matches) { fly && fly.classList.add('perched', 'still'); return; }
+  const owl = fly.querySelector('.owl');
+  owl.classList.add('flap');
+  const inA = fly.animate([
+    { transform: 'translate(-260px,-140px) scale(.55) rotate(-12deg)', opacity: 0 },
+    { transform: 'translate(-170px,-100px) scale(.75) rotate(-8deg)', opacity: 1, offset: .25 },
+    { transform: 'translate(-70px,-60px) scale(.9) rotate(6deg)', offset: .65 },
+    { transform: 'translate(0,-6px) scale(1) rotate(0)', offset: .9 },
+    { transform: 'translate(0,0) scale(1) rotate(0)' }], { duration: 2600, easing: 'cubic-bezier(.3,.1,.3,1)', fill: 'forwards' });
+  inA.onfinish = () => {
+    owl.classList.remove('flap'); fly.classList.add('perched');
+    const stay = 9000 + Math.random() * 5000;
+    setTimeout(() => {
+      if (!document.body.contains(fly)) return;
+      fly.classList.remove('perched'); owl.classList.add('flap');
+      fly.animate([
+        { transform: 'translate(0,0) scale(1) rotate(0)' },
+        { transform: 'translate(30px,-46px) scale(.95) rotate(14deg)', offset: .18 },
+        { transform: 'translate(0,-84px) scale(.9) rotate(0)', offset: .36 },
+        { transform: 'translate(-46px,-46px) scale(.9) rotate(-16deg)', offset: .54 },
+        { transform: 'translate(-10px,-24px) scale(.92) rotate(0)', offset: .66 },
+        { transform: 'translate(120px,-150px) scale(.6) rotate(18deg)', opacity: 1, offset: .9 },
+        { transform: 'translate(200px,-220px) scale(.4) rotate(22deg)', opacity: 0 }], { duration: 3600, easing: 'ease-in-out', fill: 'forwards' });
+    }, stay);
+  };
+}
+
 /* house-points style score: a small glass column that fills with rubies, gold caps, number on a banner */
 function pointsGlass(score) {
   const n = Math.min(26, Math.round(Math.sqrt(score) * 2.2));
@@ -497,7 +566,7 @@ function home() {
       <div><h1 class="brand">Kitob Sehri</h1><div class="hello">${name ? `Assalomu alaykum, ${esc(name)}` : 'O‘qigan kitobingizni sinab ko‘ring'}</div></div>
       <div style="display:flex;align-items:center;gap:10px">
         <button class="icon-btn" aria-label="Ovozni yoqish yoki o‘chirish" onclick="toggleSound(this)">${svg(ICON_SOUND(!FX.muted))}</button>
-        ${pointsGlass(score)}
+        ${medallion(score)}
       </div>
     </div>
     <div class="divider" aria-hidden="true"></div>
@@ -521,6 +590,7 @@ function home() {
       ${tile(ICON.audio, 'Audio kitoblar', 'tez orada', "toast('Tez orada qo‘shiladi ✨')", 'soon')}
     </div>`, true);
   FX.revealQuote && FX.revealQuote($app);
+  setTimeout(owlShow, 700);
 }
 
 let PICK = null;
@@ -539,7 +609,7 @@ function books() {
       ${FX.cover(b.title, b.author)}
       <div class="grow"><div class="t">${esc(b.title)}</div>
         <div class="s">${esc(b.author)}${counts[b.title] ? ` · siz ${counts[b.title]} marta yechgansiz` : ''}</div></div>
-      <button class="seal-btn" onclick="pickBook(${i})" aria-label="Test boshlash"><span>Test</span></button>
+      <button class="btn mini" onclick="pickBook(${i})">TEST</button>
     </div>`).join('');
   render(`
     <form class="parch" onsubmit="event.preventDefault(); customBook(this)" style="display:flex;flex-direction:column;gap:10px">${corners}
@@ -618,7 +688,10 @@ function answer(choice) {
   const q = QUIZ.qs[QUIZ.i], elapsed = (performance.now() - QUIZ.t0) / 1000;
   const ok = choice === q.answer, pts = ok ? POINTS[QUIZ.level] + (elapsed <= SECONDS / 2 ? 1 : 0) : 0;
   QUIZ.right += ok; QUIZ.score += pts;
-  QUIZ.log.push({ q: q.q, ok, right: q.options[q.answer] });
+  QUIZ.streak = ok ? (QUIZ.streak || 0) + 1 : 0;
+  QUIZ.log.push({ q: q.q, ok, right: q.options[q.answer], secs: Math.round(elapsed), timeout: choice === -1 });
+  if (ok) FX.burstSides();
+  if (ok && QUIZ.streak >= 4 && QUIZ.streak % 4 === 0) setTimeout(suspicious, 500);
   FX.play(ok ? 'correct' : 'wrong'); FX.buzz(ok ? 'success' : 'error');
   $app.querySelectorAll('.opt').forEach(b => {
     const i = +b.dataset.i; b.disabled = true;
@@ -631,12 +704,22 @@ function answer(choice) {
   document.getElementById('next').onclick = () => last ? finish() : (QUIZ.i++, showQuestion());
 }
 
+const SUS = ['Ko‘chirib olmayapsizmi?..', 'Hmm… kitobni yod olib qo‘yganmisiz?', 'Bu qanaqa sehr? Rostdan o‘qiganmisiz?',
+  'Boyo‘g‘li shubhalanib qoldi…', 'Kitob qo‘lingizda ochiq turmaganmi?', 'Bunaqa tezlikka kutubxonachi ham hayron!'];
+function suspicious() {
+  const el = document.createElement('div'); el.className = 'sus';
+  const face = Math.random() < .5 ? '🧐' : '🤔', line = SUS[Math.floor(Math.random() * SUS.length)];
+  el.innerHTML = `<div class="sus-face">${face}</div><div class="sus-text">${words(line)}</div>`;
+  document.body.appendChild(el); FX.play('page');
+  setTimeout(() => el.classList.add('out'), 3200); setTimeout(() => el.remove(), 4000);
+}
+
 async function finish() {
   const Q = QUIZ; QUIZ = null;
   const total = Q.qs.length, [grade, emoji] = gradeOf(Q.right, total);
   loading('Natijangiz tahlil qilinmoqda…');
   let feedback = '';
-  try { feedback = (await ask(FEEDBACK(Q.book.title, Q.book.author, Q.right, total, Q.log.filter(x => !x.ok)), 800)).trim(); } catch (e) {}
+  try { feedback = (await ask(FEEDBACK(Q.book.title, Q.book.author, Q.right, total, Q.log), 1600)).trim(); } catch (e) {}
   const rec = { title: Q.book.title, author: Q.book.author, level: Q.level, right: Q.right, total, score: Q.score, grade, emoji, feedback, at: Date.now() };
   store.set('ks_hist', [rec, ...hist()].slice(0, 100));
   showResult(rec, true);
@@ -653,7 +736,9 @@ function showResult(r, fresh) {
       <div class="quote-by" style="margin-top:0">«${esc(r.title)}»ni tushunish darajasi</div>
       <p class="q" style="font-size:17px;margin:12px 0 0">${r.right} / ${r.total} to‘g‘ri · ${r.score} ball · ${LEVELS[r.level]}</p>
     </section>
-    ${r.feedback ? `<section class="item" style="display:block"><div class="label" style="margin-bottom:6px">📖 NIMANI QAYTA O‘QISH KERAK</div><div style="line-height:1.45">${esc(r.feedback)}</div></section>` : ''}
+    ${r.feedback ? `<section class="parch letter">${corners}<div class="ribbon">KUTUBXONACHI MAKTUBI</div>
+      <div class="letter-body">${r.feedback.split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')}</div>
+      <div class="letter-sign">— Kutubxonachi</div></section>` : ''}
     <button class="btn wide" id="shareRes">NATIJANI ULASHISH</button>
     <button class="btn wide ghost" onclick="PICK={title:${esc(JSON.stringify(r.title))},author:${esc(JSON.stringify(r.author || ''))}};location.hash='#setup'">YANA BIR BOR YECHISH</button>
     <button class="btn wide ghost" onclick="location.hash='#home'">BOSH SAHIFA</button>`);

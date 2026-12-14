@@ -471,6 +471,18 @@ const FX = (() => {
     if (!reduce) setTimeout(() => sparkle(q.querySelector('.portrait')), 900);
   }
 
+  /* correct answer: golden dust shoots in from both screen edges with a punch, then drifts and fades */
+  function burstSides() {
+    if (reduce) return;
+    dust({ getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }) });
+    const W = innerWidth, H = innerHeight, cols = ['255,226,160', '247,206,120', '255,244,214', '230,180,100'];
+    for (const side of [0, 1]) for (let i = 0; i < 70; i++) {
+      const y = H * (.25 + Math.random() * .5), sp = 220 + Math.random() * 380, ang = (Math.random() - .5) * .9;
+      DUST.push({ x: side ? W + 4 : -4, y, vx: (side ? -1 : 1) * Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 30,
+        s: .6 + Math.random() * 2.2, life: 0, max: .9 + Math.random() * 1.1, c: cols[(Math.random() * cols.length) | 0], w: Math.random() * 6.28, delay: Math.random() * .08, star: Math.random() < .12 });
+    }
+  }
+
   function init() {
     drawShelves(); starField();
     let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { drawShelves(); starField(); }, 200); });
@@ -484,5 +496,5 @@ const FX = (() => {
     }, { passive: true });
   }
 
-  return { init, dust, music, bgm, loadCovers, revealQuote, play, buzz, cover, confetti, sparkle, countUp, get muted() { return muted; }, setMuted, reduce };
+  return { init, dust, burstSides, music, bgm, loadCovers, revealQuote, play, buzz, cover, confetti, sparkle, countUp, get muted() { return muted; }, setMuted, reduce };
 })();

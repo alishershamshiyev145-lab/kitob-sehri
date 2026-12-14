@@ -472,3 +472,58 @@ th{font-family:'Libre Baskerville','IM Fell English SC',Cinzel,serif;font-size:1
 .seal-btn span{font-family:'Great Vibes','Almendra',cursive;font-size:24px;color:#ffe9c0;text-shadow:0 1px 0 #3a0a06,0 0 8px rgba(255,210,150,.5);transform:rotate(-8deg)}
 .seal-btn:hover{transform:scale(1.07) rotate(-4deg)}
 .seal-btn:active{transform:scale(.95)}
+
+/* ===== v9: whisper text, old-style mini button, owl medallion, suspicious popup, letter ===== */
+.whisper{margin:14px 24px 0;min-height:64px;text-align:center;font-family:'IM Fell English',serif;font-style:italic;font-size:21px;line-height:1.45;color:#f1e2bd;
+  text-shadow:0 0 14px rgba(255,200,120,.35),0 2px 4px rgba(0,0,0,.6);transition:opacity .6s,filter .6s}
+.whisper span{display:inline-block;opacity:0;animation:inkIn .7s ease-out both;animation-delay:calc(var(--k) * 110ms)}
+.whisper.out{opacity:0;filter:blur(4px)}
+
+.btn.mini{min-height:42px;padding:0 18px;font-size:15px;letter-spacing:2.5px;flex:none}
+.btn.mini::before,.btn.mini::after{display:none!important}
+
+.medal-wrap{position:relative;width:74px;height:74px;flex:none}
+.medallion{position:relative;width:74px;height:74px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 35% 28%,#fff1c0,#e2b85e 35%,#a87a2e 70%,#6e4a14);
+  box-shadow:0 0 0 2px #2a1606,0 0 0 3px #f0d08a,0 8px 16px rgba(0,0,0,.6),0 0 22px rgba(240,200,110,.35),inset 0 -4px 8px rgba(80,45,5,.5),inset 0 3px 4px rgba(255,250,220,.6)}
+.m-ring{position:absolute;inset:0;width:100%;height:100%;animation:spin 30s linear infinite}
+.m-ring text{font-family:'IM Fell English SC',serif;font-size:8.6px;letter-spacing:1.3px;fill:#5a3a10}
+.m-core{position:relative;width:48px;height:48px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 40% 35%,#3a240f,#1a0f06);box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 0 0 1px #6e4a14,0 0 0 2px rgba(255,240,200,.4)}
+.m-core b{font-family:'Libre Baskerville','Almendra',serif;font-size:18px;line-height:1;color:#ffe3a0;text-shadow:0 0 10px rgba(255,200,110,.7)}
+.m-core small{font-family:'IM Fell English SC',serif;font-size:8.5px;letter-spacing:1.6px;color:#d9b45f;margin-top:2px}
+.owl-fly{position:absolute;left:50%;top:-38px;width:54px;height:48px;margin-left:-27px;pointer-events:none;z-index:3;opacity:0}
+.owl-fly.perched,.owl-fly[style]{opacity:1}
+.owl{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+.owl .wing{transform-box:fill-box}
+.owl .wl{transform-origin:100% 30%}.owl .wr{transform-origin:0 30%}
+.owl:not(.flap) .wl{transform:rotate(-58deg) translate(8px,6px) scale(.55)}
+.owl:not(.flap) .wr{transform:rotate(58deg) translate(-8px,6px) scale(.55)}
+.owl.flap .wl{animation:flapL .28s ease-in-out infinite alternate}.owl.flap .wr{animation:flapR .28s ease-in-out infinite alternate}
+@keyframes flapL{from{transform:rotate(25deg)}to{transform:rotate(-35deg)}}
+@keyframes flapR{from{transform:rotate(-25deg)}to{transform:rotate(35deg)}}
+.owl .lids ellipse{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0)}
+.perched .owl .lids ellipse{animation:blink 3.4s ease-in-out infinite}
+@keyframes blink{0%,88%,100%{transform:scaleY(0)}92%,95%{transform:scaleY(1)}}
+.perched .owl .head{transform-box:fill-box;transform-origin:50% 90%;animation:headTurn 7s ease-in-out infinite}
+@keyframes headTurn{0%,40%,100%{transform:rotate(0)}50%,60%{transform:rotate(-12deg)}70%,80%{transform:rotate(10deg)}}
+
+.sus{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:60;text-align:center;pointer-events:none;width:min(86vw,360px);
+  padding:18px 20px 16px;border-radius:6px;background:radial-gradient(120% 100% at 50% 30%,#fbf1d6,#e6cf98);
+  box-shadow:0 0 0 2px #a8823e,0 0 0 5px #f1e2bd,0 0 0 6px #a8823e,0 20px 40px rgba(0,0,0,.6);animation:susIn .5s cubic-bezier(.2,1.5,.4,1) both;transition:opacity .7s,transform .7s}
+.sus.out{opacity:0;transform:translate(-50%,-60%)}
+.sus-face{font-size:58px;line-height:1;animation:susFace 1.4s ease-in-out infinite alternate}
+.sus-text{margin-top:8px;font-family:'Almendra',serif;font-size:22px;color:#3a240e}
+.sus-text span{display:inline-block;opacity:0;animation:inkIn .6s ease-out both;animation-delay:calc(.3s + var(--k) * 120ms)}
+@keyframes susIn{from{opacity:0;transform:translate(-50%,-40%) scale(.7)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes susFace{from{transform:rotate(-8deg)}to{transform:rotate(8deg) scale(1.06)}}
+
+.letter{text-align:left;padding-top:30px}
+.letter-body p{margin:0 0 10px;font-family:'IM Fell English',serif;font-size:18.5px;line-height:1.55;color:#2f1c0b}
+.letter-body p:first-child::first-letter{float:left;font-family:'Almendra Display','Almendra',serif;font-size:46px;line-height:.9;margin:4px 6px 0 0;color:#8e2a22}
+.letter-sign{text-align:right;font-family:'Great Vibes','Almendra',cursive;font-size:28px;color:#4a2a12;margin-top:4px}
+
+.cr-tg a.tg{display:inline-flex;align-items:center;gap:7px;border:0;vertical-align:middle}
+.tg-emb{width:30px;height:30px;color:var(--gold-hi);filter:drop-shadow(0 0 6px rgba(240,208,138,.45));transition:transform .3s}
+.cr-tg a.tg:hover .tg-emb{transform:rotate(-12deg) scale(1.08)}
+.cr-tg a.tg span{border-bottom:1px dotted var(--gold)}
