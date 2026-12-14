@@ -499,38 +499,21 @@ const OWL = `<svg class="owl" viewBox="0 0 80 70" aria-hidden="true">
 </svg>`;
 function medallion(score) {
   return `<div class="medal-wrap" aria-label="Jami ball: ${score}">
-    <div class="medallion"><svg class="m-ring" viewBox="0 0 100 100" aria-hidden="true"><defs><path id="mr" d="M50 50m-38 0a38 38 0 1 1 76 0a38 38 0 1 1 -76 0"/></defs>
-      <text><textPath href="#mr">✦ KITOB ✦ SEHRI ✦ KITOB ✦ SEHRI ✦ KITOB ✦ SEHRI</textPath></text></svg>
-      <div class="m-core"><b>${score}</b><small>BALL</small></div></div>
-    <div class="owl-fly">${OWL}</div>
+    <div class="nseal"><b>${score}</b><small>BALL</small>
+      <span class="ntick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4.5 10.5l3.6 3.6L15.8 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <div class="owl-perch">${OWL}</div>
   </div>`;
 }
+/* the owl fades in on the seal, blinks, stretches one wing, then fades away; again a while later */
+let owlT = null;
 function owlShow() {
-  const fly = document.querySelector('.owl-fly'); if (!fly || matchMedia('(prefers-reduced-motion: reduce)').matches) { fly && fly.classList.add('perched', 'still'); return; }
-  const owl = fly.querySelector('.owl');
-  owl.classList.add('flap');
-  const inA = fly.animate([
-    { transform: 'translate(-260px,-140px) scale(.55) rotate(-12deg)', opacity: 0 },
-    { transform: 'translate(-170px,-100px) scale(.75) rotate(-8deg)', opacity: 1, offset: .25 },
-    { transform: 'translate(-70px,-60px) scale(.9) rotate(6deg)', offset: .65 },
-    { transform: 'translate(0,-6px) scale(1) rotate(0)', offset: .9 },
-    { transform: 'translate(0,0) scale(1) rotate(0)' }], { duration: 2600, easing: 'cubic-bezier(.3,.1,.3,1)', fill: 'forwards' });
-  inA.onfinish = () => {
-    owl.classList.remove('flap'); fly.classList.add('perched');
-    const stay = 9000 + Math.random() * 5000;
-    setTimeout(() => {
-      if (!document.body.contains(fly)) return;
-      fly.classList.remove('perched'); owl.classList.add('flap');
-      fly.animate([
-        { transform: 'translate(0,0) scale(1) rotate(0)' },
-        { transform: 'translate(30px,-46px) scale(.95) rotate(14deg)', offset: .18 },
-        { transform: 'translate(0,-84px) scale(.9) rotate(0)', offset: .36 },
-        { transform: 'translate(-46px,-46px) scale(.9) rotate(-16deg)', offset: .54 },
-        { transform: 'translate(-10px,-24px) scale(.92) rotate(0)', offset: .66 },
-        { transform: 'translate(120px,-150px) scale(.6) rotate(18deg)', opacity: 1, offset: .9 },
-        { transform: 'translate(200px,-220px) scale(.4) rotate(22deg)', opacity: 0 }], { duration: 3600, easing: 'ease-in-out', fill: 'forwards' });
-    }, stay);
-  };
+  clearTimeout(owlT);
+  const p = document.querySelector('.owl-perch'); if (!p) return;
+  p.classList.remove('stretch', 'show'); void p.offsetWidth;
+  p.classList.add('show');
+  owlT = setTimeout(() => { if (!document.body.contains(p)) return; p.classList.add('stretch');
+    owlT = setTimeout(() => { if (!document.body.contains(p)) return; p.classList.remove('show');
+      owlT = setTimeout(() => document.body.contains(p) && owlShow(), 40000); }, 5200); }, 4200);
 }
 
 /* house-points style score: a small glass column that fills with rubies, gold caps, number on a banner */
